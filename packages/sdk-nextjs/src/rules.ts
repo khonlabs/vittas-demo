@@ -1,8 +1,8 @@
 import type { IncomingMessage } from 'node:http'
-import { type FrameworkRules, originalFrames } from '@vittas/sdk'
+import type { FrameworkRules } from '@vittas/sdk'
 import { manifestReader } from './manifest'
 import { buildFolder, chosenRoute } from './next'
-import { leaveWorkUnit } from './work-units'
+import { leaveWorkUnit } from './storages'
 
 const pathOf = ({ url = '' }: IncomingMessage) => url.split('?', 1)[0]!
 
@@ -43,9 +43,6 @@ export const rules: FrameworkRules = {
     if (IMAGES.test(path)) return '/_next/image'
     return chosenRoute(request) ?? lookUp(path)
   },
-  originalFrames(frames) {
-    const build = buildFolder()
-    return build ? originalFrames(frames, build) : frames
-  },
+  buildFolder,
   aside: leaveWorkUnit,
 }

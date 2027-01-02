@@ -16,10 +16,7 @@ import (
 // Serve lets the app answer a request, and ends it. `ctx` is what `core.StartRequest` gave, or a context around it.
 // `findRoute` is asked at the end. It gives the status, unless the app panics.
 func Serve(ctx context.Context, request *core.HTTPRequest, app http.Handler, w http.ResponseWriter, r *http.Request, findRoute func() string) (status int) {
-	answer := &writer{ResponseWriter: w}
-	if core.Upgrades(r) {
-		answer.upgraded = func() { request.Upgraded(findRoute()) }
-	}
+	answer := newWriter(request, w, r)
 	if len(r.TransferEncoding) > 0 && r.Trailer == nil {
 		// The server puts trailers that nobody announced into the request that it knows, so the copy has to share them
 		r.Trailer = http.Header{}
@@ -27,7 +24,7 @@ func Serve(ctx context.Context, request *core.HTTPRequest, app http.Handler, w h
 	inside := r.WithContext(ctx)
 	given := answer.likeTheOneBelow()
 	if request != nil {
-		request.Writer = given
+		request.HasOwnWriter = true
 	}
 	returned := false
 	defer func() {
@@ -42,13 +39,13 @@ func Serve(ctx context.Context, request *core.HTTPRequest, app http.Handler, w h
 			request.Crash(findRoute())
 			return
 		}
-		request.End(core.Answer{Route: findRoute(), Status: answer.status, Size: answer.size, IsBroken: true, Writer: answer})
+		request.End(answer.describe(findRoute(), true))
 	}()
 	app.ServeHTTP(given, inside)
 	returned = true
 	// `net/http` answers with this status when the app says nothing
 	answer.answered(http.StatusOK)
-	request.End(core.Answer{Route: findRoute(), Status: answer.status, Size: answer.size, Writer: answer})
+	request.End(answer.describe(findRoute(), false))
 	return answer.status
 }
 

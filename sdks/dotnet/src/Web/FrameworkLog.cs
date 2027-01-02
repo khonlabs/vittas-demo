@@ -6,14 +6,16 @@ using Microsoft.Extensions.Logging;
 namespace KhonLabs.VittasSdk.Web;
 
 /// <summary>
-/// Finds out what ASP.NET Core only writes into its log: which argument of a minimal API was not accepted, and what a
-/// service of gRPC or a page of Blazor threw. It answers all of them in a way of its own.
+/// Finds out what .NET only writes into its log: which argument of a minimal API was not accepted, what a service of gRPC
+/// or a page of Blazor threw, and why a background service ended or the app did not start.
 /// </summary>
 /// <remarks>The level is changed for this provider alone, so the logs of the app stay as they are.</remarks>
 internal sealed class FrameworkLog : ILoggerProvider
 {
     /// <summary>One for apps that are compiled ahead of time, and one for all others.</summary>
     private const string Arguments = "Microsoft.AspNetCore.Http.RequestDelegate";
+
+    private const string Host = "Microsoft.Extensions.Hosting.Internal.Host";
 
     private static readonly string[] Others =
     [
@@ -33,18 +35,20 @@ internal sealed class FrameworkLog : ILoggerProvider
         );
 
     private static bool IsWanted(string? category) =>
-        category?.StartsWith(Arguments, StringComparison.Ordinal) == true || Others.Contains(category);
+        category?.StartsWith(Arguments, StringComparison.Ordinal) == true
+        || category == Host
+        || Others.Contains(category);
 
-    public ILogger CreateLogger(string categoryName) => new Logger(IsWanted(categoryName));
+    public ILogger CreateLogger(string categoryName) => new Logger(IsWanted(categoryName), categoryName == Host);
 
     public void Dispose() { }
 
-    private sealed class Logger(bool isWanted) : ILogger
+    private sealed class Logger(bool isWanted, bool isHost) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull => null;
 
-        public bool IsEnabled(LogLevel logLevel) => isWanted && Place.IsInside;
+        public bool IsEnabled(LogLevel logLevel) => isWanted && (isHost || Place.IsInside);
 
         public void Log<TState>(
             LogLevel logLevel,
@@ -60,6 +64,11 @@ internal sealed class FrameworkLog : ILoggerProvider
             }
             Safely.Run(() =>
             {
+                if (isHost)
+                {
+                    TellWhatFailed(eventId.Name, exception);
+                    return;
+                }
                 if (exception != null && eventId.Name?.StartsWith("CircuitUnhandledException", StringComparison.Ordinal) == true)
                 {
                     Place.Step.Entry?.Fail(Failure.Of(exception));
@@ -79,6 +88,18 @@ internal sealed class FrameworkLog : ILoggerProvider
                     trace.Refuse($"{name}: {RuleOf(values, exception)}");
                 }
             });
+        }
+
+        private static void TellWhatFailed(string? happened, Exception? exception)
+        {
+            if (exception != null && happened == "BackgroundServiceFaulted")
+            {
+                Uncaught.RecordOfHost("Background service", exception);
+            }
+            else if (exception != null && happened == "HostedServiceStartupFaulted")
+            {
+                Uncaught.RecordOfHost("App startup", exception);
+            }
         }
 
         private static string RuleOf(IReadOnlyList<KeyValuePair<string, object?>> values, Exception? exception)

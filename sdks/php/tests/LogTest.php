@@ -75,6 +75,32 @@ final class LogTest extends AppTestCase
         self::assertCount(3_000, self::linesOf($trace->root()->traceId));
     }
 
+    public function test_long_lines_and_queries_all_arrive_in_requests_that_vittas_takes(): void
+    {
+        [$trace, $answer] = self::trace('GET', '/edge/large/1000');
+        $lines = self::linesOf($trace->root()->traceId);
+
+        self::assertLessThan(4_000_000, (int) $answer->body);
+        self::assertCount(1_000, $lines);
+        self::assertCount(1_000, array_filter($trace->spans, static fn ($span) => $span->attribute('db.query.text') !== null));
+        $sizes = array_column([...self::receiver()->requests('logs'), ...self::receiver()->requests('traces')], 'size');
+        self::assertLessThan(4 * 1024 * 1024, max($sizes));
+        // What is logged next to a line has a limit together
+        self::assertSame(['number', 'answer', 'page'], array_keys($lines[0]['attributes']));
+        self::assertLessThan(16_384, strlen(implode('', $lines[0]['attributes'])));
+    }
+
+    public function test_a_large_report_next_to_a_line_takes_no_more_memory_than_a_small_one(): void
+    {
+        [$small, $ofSmall] = self::trace('GET', '/edge/rows/1000');
+        [$large, $ofLarge] = self::trace('GET', '/edge/rows/100000');
+        [[$first], [$second]] = [self::linesOf($small->root()->traceId), self::linesOf($large->root()->traceId)];
+
+        self::assertStringStartsWith('[{"id":1,"name":"Customer 1"},{"id":2,', $first['attributes']['rows']);
+        self::assertSame($first['attributes'], $second['attributes']);
+        self::assertLessThan(500_000, (int) $ofLarge->body - (int) $ofSmall->body);
+    }
+
     public function test_the_query_that_laravel_puts_into_an_exception_is_not_in_the_log(): void
     {
         [$trace] = self::trace('GET', '/edge/logged-query');

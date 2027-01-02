@@ -12,6 +12,8 @@ internal sealed class Exchange(RequestTrace trace)
 {
     private readonly Stack<Passage> passages = [];
     private long written;
+    private long headersAt;
+    private long firstPartAt;
     private bool isAlreadyOver;
 
     public RequestTrace Trace => trace;
@@ -30,8 +32,13 @@ internal sealed class Exchange(RequestTrace trace)
     /// <summary>The caller was gone before the app was done.</summary>
     public bool HasLeft { get; set; }
 
-    /// <summary>The answer is a connection that stays open, so its bytes are none of an answer.</summary>
-    public bool IsConnection { get; set; }
+    /// <summary>The answer is a connection, such as a WebSocket, so its bytes are none of an answer.</summary>
+    public bool IsAccepted { get; private set; }
+
+    /// <summary>
+    /// Since when the request only waits for messages, on its own clock. Each of them is a job, and it has no work of its own.
+    /// </summary>
+    public long? WaitsSince { get; set; }
 
     public long Written => Volatile.Read(ref written);
 
@@ -39,6 +46,57 @@ internal sealed class Exchange(RequestTrace trace)
     public static Exchange? Of(HttpContext context) => context.Features.Get<Exchange>();
 
     public void Wrote(long size) => Interlocked.Add(ref written, size);
+
+    /// <summary>When the headers left the app, on the clock of the request.</summary>
+    public long? HeadersAt => TimeIn(ref headersAt);
+
+    /// <summary>When the first part of the body left that was not empty.</summary>
+    public long? FirstPartAt => TimeIn(ref firstPartAt);
+
+    private static long? TimeIn(ref long time) => Volatile.Read(ref time) is not 0 and var at ? at : null;
+
+    /// <summary>Everything that the app has written so far leaves it now, and the headers with it at the latest.</summary>
+    /// <param name="size">How much is written with this, and not counted yet.</param>
+    public void Sends(long size = 0)
+    {
+        Note(ref headersAt);
+        if (size > 0 || Written > 0)
+        {
+            Note(ref firstPartAt);
+        }
+    }
+
+    private void Note(ref long time)
+    {
+        if (Volatile.Read(ref time) == 0)
+        {
+            Interlocked.CompareExchange(ref time, trace.Root.Entry!.Clock.Now, 0);
+        }
+    }
+
+    /// <summary>The app was asked for the last time about the headers, which can take a while. Now they leave.</summary>
+    public void HeadersLeave()
+    {
+        var now = trace.Root.Entry!.Clock.Now;
+        Delay(ref headersAt, now);
+        Delay(ref firstPartAt, now);
+    }
+
+    private static void Delay(ref long time, long now)
+    {
+        if (Volatile.Read(ref time) != 0)
+        {
+            Volatile.Write(ref time, now);
+        }
+    }
+
+    /// <summary>The app has accepted a connection that stays open. What fails from now on is decided at once.</summary>
+    public void Accept()
+    {
+        IsAccepted = true;
+        Sends();
+        trace.Accept();
+    }
 
     public bool IsOver
     {

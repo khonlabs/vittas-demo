@@ -1,6 +1,5 @@
 package io.github.khonlabs.vittas.internal.send;
 
-import io.opentelemetry.sdk.trace.ReadableSpan;
 import io.opentelemetry.sdk.trace.data.SpanData;
 
 /** Writes one span. */
@@ -13,8 +12,8 @@ final class PackedSpan {
 
   private PackedSpan() {}
 
-  static void write(Protobuf out, ReadableSpan ended) {
-    SpanData span = CleanedSpan.clean(ended.toSpanData());
+  static void write(Protobuf out, SpanData ended) {
+    SpanData span = CleanedSpan.clean(ended);
     Otlp.ids(out, 1, 2, span.getSpanContext());
     if (span.getParentSpanContext().isValid()) {
       out.bytes(4, span.getParentSpanContext().getSpanIdBytes());

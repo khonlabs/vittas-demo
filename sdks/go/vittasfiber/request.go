@@ -102,8 +102,19 @@ func (t *tracer) measure(c fiber.Ctx) error {
 	if late := c.RequestCtx().LastTimeoutErrorResponse(); late != nil {
 		response = late
 	}
-	request.End(core.Answer{Route: current.pattern(c), Status: response.StatusCode(), Size: sizeOf(response)})
+	answer := core.Answer{Route: current.pattern(c), Status: response.StatusCode(), Size: sizeOf(response),
+		ContentType: string(response.Header.ContentType())}
 	current.leave(c)
+	if c.RequestCtx().Hijacked() && answer.Status == fiber.StatusSwitchingProtocols {
+		request.Upgraded(c.RequestCtx().Conn())
+	}
+	endsLater := watchBody(response, request, func(size int64, isBroken bool) {
+		answer.Size, answer.IsBroken = size, isBroken
+		request.End(answer)
+	})
+	if !endsLater {
+		request.End(answer)
+	}
 	return err
 }
 

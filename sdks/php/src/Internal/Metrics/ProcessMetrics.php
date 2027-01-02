@@ -100,10 +100,10 @@ final class ProcessMetrics
                 $ticks[$process] = (float) $fields[11] + (float) $fields[12];
             }
         }
-        $processors = (int) preg_match_all('/^cpu\d+/m', (string) @file_get_contents('/proc/stat'));
+        $processors = Processors::available();
         $before = $this->last;
         $this->last = ['at' => $now, 'cpu' => $ticks];
-        if ($processors === 0 || ! isset($before['at'], $before['cpu'])) {
+        if ($processors === null || ! isset($before['at'], $before['cpu'])) {
             return;
         }
         $used = 0;

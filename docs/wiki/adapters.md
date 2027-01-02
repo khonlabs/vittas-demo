@@ -143,6 +143,7 @@ These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-c
 | What | How it is seen |
 | --- | --- |
 | A request that comes in, on `node:http` and `node:https` | `emit` of the server is wrapped, in `node-requests.ts`. Whatever the app listens to on the request and the answer runs in the context of the request |
+| A WebSocket that someone opens, on `node:http` and `node:https` | The same `emit`, in `node-upgrades.ts`. The first thing that is written to the connection is the answer. Bun puts a `ws` of its own in place of the library, which answers where nobody can see it, so its `completeUpgrade` is wrapped |
 | A request that comes in, on Bun with Elysia, Hono and TanStack Start | Their adapters open it, with `request-span.ts` |
 | A request to another service with `fetch`, undici or `node:http` | The runtime announces it on a `diagnostics_channel`, in `outgoing-requests.ts`. Nothing is wrapped, so it does not matter which library loads first |
 
@@ -173,18 +174,20 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 
 - A batch closes after a second, at 2,048 items, or at 2 MB of text. Vittas takes at most 16 MB at a time, and turning 2,048 steps into JSON already keeps the app busy for some milliseconds
 - One batch is on its way at a time. It stays until Vittas has taken it, so a restart of Vittas loses nothing. It is sent again after 1, 2 and 4 seconds, then every 5, or later when `Retry-After` asks for it, up to a minute. Meanwhile only one kind of data asks whether Vittas is back, and the others wait for it. The log of the app hears about it at the third failure, because a short restart is nothing to act on. Vittas recognizes bytes that it already has, so sending them twice counts them once
-- Up to 16 MB wait, compressed, which is about 200,000 steps. After that new data is dropped, and the log of the app says so once
-- An answer such as 400 or 500 means that Vittas will never take the batch, so it is dropped. A 404, a 429 and everything above 500 is tried again, because proxies answer that while the service behind them restarts, such as Traefik with 404 and Cloudflare with 521
+- Up to 16 MB wait, compressed, which is about 200,000 steps. After that new data is dropped. The log of the app says so once, and how much was lost when Vittas is back
+- An answer such as 400 or 500 means that Vittas will never take the batch, so it is dropped. The next batch can be fine, so the log of the app says each such status once and never that sending works again after it, and an app that ends still waits for its last data. A 404, a 429 and everything above 500 is tried again, because proxies answer that while the service behind them restarts, such as Traefik with 404 and Cloudflare with 521
 - An app that ends waits once, up to 2 seconds, for its last data, and not at all when Vittas was not answering anyway. Apart from that, sending does not keep a process alive. Only opening a connection does, because neither runtime can let go of that. So the SDK gives up on one after 2 seconds, as when a firewall drops it, and tries again later
 - An app that is stuck in an endless loop does not stop on Ctrl-C or SIGTERM, only on SIGKILL, because the handler of a signal has to wait for the app. Every app with a handler of its own has this too. Without ours, each restart would lose the last second of data
 - Many servers call `process.exit(0)` as soon as they are closed. After SIGTERM or SIGINT, `send-now.ts` then sends what Vittas has not confirmed yet, as after a [crash](#errors-that-end-the-app). Reading the metrics takes a moment that such an app may not give, so the last 30 seconds of a counter can be missing
-- One log line has at most 8,192 characters of text and 16,384 of values next to it. The rest of a large object is left out
+- In every language, one log line has at most 8,192 characters of text, and 16,384 for all values next to it together. Each value counts its name, its text and 8 more. The one that passes the limit is cut, and those after it are left out. What the SDK says about an exception does not count, so it is always there
 
 ### Requests without an answer
 
-When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. The route is still worth having, because it says which endpoint was too slow for its caller, so Hono and Elysia say there which route it has got to. On Bun, Elysia waits for `request.signal` and does the same, because a handler that never answers would not show up otherwise. Hono on Bun finishes its work anyway, so such a request has the status that the app gave it.
+When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. The route is still worth having, because it says which endpoint was too slow for its caller, so Hono and Elysia say there which route it has got to. On Bun, Elysia waits for `request.signal` and does the same, because a handler that never answers would not show up otherwise. Hono on Bun finishes its work anyway, so such a request has the status that the app gave it. Only when it answers because of the error that says that the caller left, such as from `c.req.json()`, nobody gets that answer, and the request has no status either.
 
-Two cases on `node:http` need the error as well. A library such as multer or `response.download()` says with an error that the caller left, and an app then answers with 500 to nobody. `caller-left.ts` knows such an error, so neither it, the answer nor a step that failed with it is a failure. A database or another service that is lost has the same codes, so an error with a cause only counts as this when the cause is the very error of the connection to the caller. A step often hears of it when the request is over already, so the request keeps the errors of its connection. And when an error comes after the answer has begun, the caller gets a part of it. That request failed, and keeps the status that was sent, such as 200.
+Two cases on `node:http` need the error as well. A library such as `express.json()`, multer or `response.download()` says with an error that the caller left, and an app then answers with 500 to nobody. `caller-left.ts` knows such an error, so neither it, the answer nor a step that failed with it is a failure. A database or another service that is lost has the same codes, so an error with a cause only counts as this when the cause is the very error of the connection to the caller. A step often hears of it when the request is over already, so the request keeps the errors of its connection. And when an error comes after the answer has begun, the caller gets a part of it. That request failed, and keeps the status that was sent, such as 200.
+
+WSGI has no word for a caller who left, so Flask and Django only hear of it when they can't read the rest of the body. `caller_left.py` of the Python SDK knows `UnreadablePostError` of Django, `ClientDisconnected` of Werkzeug, and the error of the connection when Gunicorn was reading from it. The same error from a database or another service is a failure.
 
 ### How big requests and answers are
 
@@ -225,7 +228,44 @@ Some answers end when someone closes them, and not when the app is done: a WebSo
 - The value is a number with decimals, by the same clock as the duration of the span, and between 0 and that duration
 - The span still ends when the answer ends. Ended earlier, a stream that breaks halfway would not fail, and its steps would have no request
 
+Each SDK sees it in one of these places. `testOpenAnswers` in `packages/testing` is one table of cases that every adapter for JavaScript goes through on Node.js and Bun, and `CheckOpenAnswers` in `sdks/go/internal/testkit` is the one for Go. Both compare the span with what the caller saw, as `OpenAnswersTest` does for Java and `OpenAnswerTests` for .NET.
+
+| | Headers and first part | End |
+| --- | --- | --- |
+| `node:http`, on Node.js and Bun | `flushHeaders`, `write` and `end` of `ServerResponse`, in `node-answers.ts`. Every way to answer ends up in one of them | The connection closes |
+| `Bun.serve()`, with Hono, Elysia and TanStack Start | Bun sends the headers as soon as it has the answer. The parts are seen in `watched-body.ts`, which puts the body inside another stream, only for an answer that the app goes on to make | The stream ends, breaks or is cancelled |
+| A WebSocket on `Bun.serve()` | `server.upgrade()` worked | Bun aborts the `signal` of its request |
+| Go, on `net/http` | `Flush`, or more written than the 4 KB that the server holds back, in `internal/core/open_ended.go` | The handler returns. After `Hijack`, when the connection is closed, which `connections.go` looks at every second |
+| Fiber | The parts that the server reads from the body, in `stream.go`. It holds the headers back until the first part | The server closes the body, or the connection after an upgrade |
+| Spring Boot | A flush, or more written than the buffer of the response holds, in `Exchange` | The request with its async part ends. Spring says when a WebSocket is closed |
+| ASP.NET Core | A flush or a write to the body, in `CountedBody`. `StartAsync` alone sends nothing | The server is done with the request, also for a WebSocket |
+
+- When the app has accepted a connection, what failed until then is decided, and whatever fails later is decided at once. Otherwise an error would only show when the connection is closed, hours later
+- The work of a WebSocket handler that belongs to no message, such as a timer that it starts, is a part of the request for as long as the connection is open
+- Every other stream ends its request with its last part too, without `fw.answered_ms`. One that breaks halfway fails its request with the error, on both runtimes, although its status was 200
+- `Bun.serve()` tells nobody whether a body is a stream, and asking an answer for its `body` can change what Bun sends. So `bun-answers.ts` notes it when an answer is made, see [ADR 0070](decisions/0070-note-on-bun-how-an-answer-is-made.md): `Response`, `ReadableStream` and `TransformStream` become a `Proxy` that an app can't tell from the class before. Only what the app makes itself counts: a stream, a generator, or what `fetch` got and the app passes on. A text, a file and a compressed answer of `fetch` go to Bun as they are, or they would lose their length, type or range
+- `@elysiajs/node` holds the headers back until the first part, so there a subscription begins with its first event
+
 Plain OpenTelemetry has no such attribute. A request from it counts as answered at once when its status is 101, or when its instrumentation records the `content-type` of answers, as `headersToSpanAttributes` does on Node.js. Otherwise nothing tells a stream from a slow answer.
+
+### Errors of a built app
+
+A bundler puts many files into one and gives functions new names, so without more every deploy would make a new issue of the same error, and a library in the bundle would look like code of the app. `original-frames.ts` puts the file, line and function of the source into a stack right before its batch is sent.
+
+| Build | Without the SDK reading maps | With a `.map` file next to the built one |
+| --- | --- | --- |
+| `tsc`, `nest build` | The right file and function, and the line of the built file | The right line too. The issue stays the same |
+| esbuild, tsup, webpack | The built file with the right function | All right |
+| The same, minified | The built file with a name such as `n.pay` or `o` | All right |
+| The same, with `node --enable-source-maps` | The right file. Names of minified classes stay as they are | No change, because Node.js has already translated the stack |
+| `bun build`, also with `--compile` | Bun reads its own maps. Names of minified functions stay, unless the build has `--keep-names` | No change |
+
+- `source-map.ts` finds the few places in the file itself and never makes an object of it. `SourceMap` of Node.js takes ten times the memory of the file, which ended an app with a small heap
+- It works in slices of 3 ms between which the app answers requests. A map of 18 MB takes 0.1 seconds, and no request waits more than 10 ms for it. Only when the process ends, it is read at once
+- One map is in memory at a time, and one above 32 MB is not read. Of each file, only the places that were asked for are kept, at most 1,000
+- A name stays as the runtime says it, unless the build made it up: it has up to three letters and the source declares no such function, or the source doesn't have it at all. `function-around.ts` then finds the function in the source, because a map only has names of variables. So an error has the same place with and without a build, minified or not
+- A frame far to the right in a file without a map, or in a program of `bun build --compile`, makes one line in the log that says what to do
+- Maps inside the built file are not read
 
 ### Errors that end the app
 
@@ -246,8 +286,8 @@ Every batch also names the machine (`host.name`), the runtime with its version, 
 | --- | --- |
 | Hooks, `derive`, `resolve`, macros, parsers and handlers | Wrapped when the app adds a route, in `app.ts` and `hooks.ts`. One without a name of its own is called after its macro, what it adds, or its plugin, in `hook-names.ts` |
 | Schemas, reading the body, cookies and turning the result into an answer | Elysia does these itself, so their time is what lies between two functions of the app, in `request.ts` |
-| Streams | A step next to the handler from the first part to the last, in `stream.ts`, and the request ends with it. A `ReadableStream` that the app made itself is left alone, so on Bun its request ends when the handler returns it |
-| WebSocket messages and jobs of `@elysiajs/cron` | A trace of their own, in `background.ts`, because a connection can stay open for hours |
+| Streams | A step next to the handler from the first part to the last, in `stream.ts`, and the request ends with it. Elysia only warns in the log about one that breaks, so `stream.ts` listens where Elysia reads it |
+| WebSocket messages and jobs of `@elysiajs/cron` | A trace of their own, in `background.ts`, because a connection can stay open for hours. The request that opened it lasts as long as the connection |
 
 An answer that breaks its own response schema counts as an error of the app, although Elysia answers 422 as if the caller made it. So does a stream that breaks halfway, although its status was 200. A message or an answer of a WebSocket that breaks its schema never reaches a function of the app, so it has no trace.
 
@@ -292,7 +332,7 @@ NestJS hands the handler of a route to guards and interceptors, which may look u
 
 A guard that is a plain object is only a step when it takes long, and such an interceptor never is. nestjs-cls adds one of each to every request.
 
-NestJS and Fastify end the answer when a `StreamableFile` or a stream breaks in the middle, and tell nobody. So `middleware.ts` listens to what is given to `reply`.
+NestJS and Fastify end the answer when a `StreamableFile` or a stream breaks in the middle, and tell nobody. So their adapters listen to what is given to `reply` and `send`, with `watchStream` of the SDK.
 
 NestJS creates providers in an order that depends on how often each of them waits. The SDK listens to the `Promise` of `instantiateClass` and does not wait for it, or the order would change.
 
@@ -316,7 +356,8 @@ Hono has one kind of function for everything, and its middleware calls the next 
 - What a request leaves behind, such as a timer, keeps the `RequestTrace` in memory. So that one lets go of the context and the answer when the request ends
 - The SDK offers itself to libraries at the end of the turn in which the app is made, because `app.use(sentry(app))` sets up its own OpenTelemetry after `vittas()`. One that is set up after an `await` still comes too late
 - What a stream does while it is sent shows under the handler that started it. The stream has no step of its own, because the app can make one in any way, and timing it would mean putting it inside another
-- For the same reason a streamed request on Bun ends when the handler returns, not with the last part. Bun does not say when it has sent an answer, and a file that is put inside another stream loses its `content-disposition`. On Node.js the whole stream counts
+- On Bun, a file ends its request when the handler returns. Bun does not say when it has sent an answer, and a file that is put inside another stream loses its `content-disposition`. On Node.js the whole answer counts
+- A WebSocket on Bun is known from `upgrade()` of the server, in `upgrades.ts`. What the handler answers after that is empty, and nobody gets it
 
 ### Express
 
@@ -372,7 +413,7 @@ These differences are left:
 
 `same-app.ts` is one app that runs with and without the SDK, and a test compares every answer on Bun and Node.js. A case that was wrong once belongs in there.
 
-An error that happens after the answer has started, such as a stream that breaks in the middle, is in no trace. `app.inject()` inside a request is a part of that request, and HTTP/2 has no requests, only steps.
+`app.inject()` inside a request is a part of that request, and HTTP/2 has no requests, only steps.
 
 ### Next.js
 
@@ -382,11 +423,11 @@ An error that happens after the answer has started, such as a stream that breaks
 - Errors come from `onRequestError`, with the headers of their request as the only thing that says where they belong. React may go on with a page from the work of another request, so the running step says less
 - React makes a copy of an error in a server component, without its message. `failure.ts` knows it by its digest
 - Next.js refuses a body for an API route with an error that it also gives to `onRequestError`. It answers 400 or 413, so that is no failure. An error of the app with a status is answered with 500, so only the messages of Next.js tell them apart
-- An error in `after()`, or of a `Promise` that nobody waits for, does not reach `onRequestError`. Next.js writes it to the log, where it belongs to its request
+- Work in `after()` has no span, and an error there does not reach `onRequestError`. `after.ts` sees both in the storage that Next.js runs it in, and gives it a step. An error of a `Promise` that nobody waits for is only in the log, where it belongs to its request
 - A build takes away the names of classes, so `traceService` needs one for them
 - A page that is made again after its caller got an older one is a job when it fails, under that request
 - Server actions have no span. `actions.ts` sees them in the storage that Next.js runs them in
-- `original-frames.ts` reads the source maps of the build, because names and files are new in each one. `function-around.ts` finds the name of the function in the source, because a map only has names of variables. `source-map.ts` reads a map without keeping it, because the `SourceMap` of Node.js takes ten times the memory of the file, which ended an app with a small heap. Only the places that were asked for are kept. A map above 10 MB is not read, because that blocks the app
+- Its built files get their names from the source in any case, because Next.js names functions after where they are in its own code. See [errors of a built app](#errors-of-a-built-app)
 - The package has a second entry for the Edge runtime and the browser, `unmeasured.ts`, where every function does nothing. Next.js builds `instrumentation.ts` and shared files for them as well
 
 ### TanStack Start
@@ -437,6 +478,7 @@ Rules that are on purpose and not obvious from the code:
 
 - Small steps that end within 1 ms, don't fail and call nothing else are not sent. This only covers providers, fields of GraphQL, param decorators, body parsing, what Elysia does itself after the handler, opening and closing a WebSocket, and middleware without a name in NestJS. Their span is only made when something needs it, because an app has far more of these than of all other steps
 - Steps go at most 100 deep. A loop that calls itself, such as polling with `setTimeout`, puts every round inside the one before it, and would fill the memory
+- What a request or job leaves behind belongs to it when it starts within 5 seconds of its end, such as an email. Without a limit, a timer that the first request started would fail in the name of that request for as long as the app runs. A step that is still going on can take longer, such as a report, and what it calls is kept for 10 minutes. Later work is outside of any request, as at the start of the app: calls get no step, and lines in the log, exemplars, jobs for a queue and spans of the app get no trace from it. `contexts.ts` decides this in `active()`, the one place where everything asks where it belongs, by the rule in `entry.ts`
 - The stack of an error is read when its request is over, or a second after the step failed. Until then `processor.ts` holds the step back, because the text of a stack is made when someone first reads it, and what an app adds to the message after that would be missing in its own log. What ends after it in the same trace waits too, so a job never arrives without the step that made it fail. At 1,000 waiting steps all of them go, because a loop that fails without a pause keeps every timer from running
 - An error records its deepest cause, but the stack is joined up to the app's own code. What the caller got decides whether an error is one of the app: behind a 4xx it is not, even if the error itself says nothing. The adapters hold a failed step back until the answer is known for this, except in two. In NestJS only the request waits, because its exception filters come right after the step. In Next.js nothing waits, because it does not say what a function was called for, so a step that failed shows as failed behind a 4xx too. The receiver [does the same](error-grouping.md) for every framework. `RpcException`, `WsException` and `GraphQLError` are no errors of the app either
 - The error of a validator is sent as the fields and the rules they broke, such as `Invalid input at amount: Expected number`, whatever the caller got. Joi, Valibot and Yup write the value into their messages, and Zod the names of undeclared fields. `invalid.ts` knows the libraries

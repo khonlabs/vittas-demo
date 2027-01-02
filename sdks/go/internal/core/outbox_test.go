@@ -20,9 +20,11 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	"go.opentelemetry.io/otel/trace"
 	collectorlogs "go.opentelemetry.io/proto/otlp/collector/logs/v1"
+	collectormetrics "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 	collectortrace "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	"google.golang.org/protobuf/proto"
 )
@@ -36,6 +38,7 @@ type receiver struct {
 	requests int
 	names    []string
 	lines    int
+	metrics  int
 	largest  int
 }
 
@@ -62,10 +65,19 @@ func (r *receiver) ServeHTTP(w http.ResponseWriter, request *http.Request) {
 	r.largest = max(r.largest, len(body))
 	var spans collectortrace.ExportTraceServiceRequest
 	var lines collectorlogs.ExportLogsServiceRequest
-	if request.URL.Path == "/v1/logs" {
+	var metrics collectormetrics.ExportMetricsServiceRequest
+	switch request.URL.Path {
+	case "/v1/logs":
 		_ = proto.Unmarshal(body, &lines)
-	} else {
+	case "/v1/metrics":
+		_ = proto.Unmarshal(body, &metrics)
+	default:
 		_ = proto.Unmarshal(body, &spans)
+	}
+	for _, app := range metrics.ResourceMetrics {
+		for _, scope := range app.ScopeMetrics {
+			r.metrics += len(scope.Metrics)
+		}
 	}
 	for _, app := range spans.ResourceSpans {
 		for _, scope := range app.ScopeSpans {
@@ -250,19 +262,79 @@ func TestMemoryHasALimitAndWhatIsLostIsCounted(t *testing.T) {
 
 func TestRequestsStillHaveRoomWhenTheirStepsHaveNone(t *testing.T) {
 	connection := newConnection("")
-	queue := &queue{signal: forTraces, connection: connection}
+	queue := newQueue(forTraces, connection)
 	for range maxQueue {
-		queue.enter(maxQueue)
+		queue.enter(1, 1)
 	}
-	if queue.enter(maxQueue) || !queue.enter(maxQueueOfEntries) {
+	if queue.enter(1, 1) || !queue.enter(1, roomOfEntries) {
 		t.Error("a request has the same room as a step")
 	}
-	queue.leave(2)
-	if !queue.enter(maxQueue) {
+	queue.leave(2, 2)
+	if !queue.enter(1, 1) {
 		t.Error("there is no room after some have left")
 	}
 	if lost := connection.losses.counts[forTraces]; lost != 1 {
 		t.Errorf("%d are lost", lost)
+	}
+}
+
+func TestFewButLongLinesHaveNoMoreRoomThanManyShortOnes(t *testing.T) {
+	queue := newQueue(forLogs, newConnection(""))
+	entered := 0
+	for entered < 1_000 && queue.enter(1<<20, 1) {
+		entered++
+	}
+	if entered != 32 {
+		t.Errorf("%d lines of 1 MB wait", entered)
+	}
+	queue.leave(1, 1<<20)
+	if !queue.enter(1<<20, 1) {
+		t.Error("there is no room after one has left")
+	}
+}
+
+func TestALongLogArrivesInSeveralParts(t *testing.T) {
+	r := startReceiver(t, takesAll)
+	sending, loggers, err := destinationOf(r).sendLogs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const lines = 2_500
+	for range lines {
+		var line log.Record
+		line.SetBody(attribute.StringValue(strings.Repeat("ก", 6_700)))
+		loggers.Logger("test").Emit(context.Background(), line)
+	}
+	// Nobody has to flush, because this is a lot although it is few
+	eventually(t, "all lines arrive", func() bool {
+		r.mutex.Lock()
+		defer r.mutex.Unlock()
+		return r.lines == lines
+	})
+	if sending.queue.length.Load() != 0 || sending.queue.weight.Load() != 0 {
+		t.Errorf("%d lines with %d bytes are still counted", sending.queue.length.Load(), sending.queue.weight.Load())
+	}
+	if r.largest > maxBodyBytes {
+		t.Errorf("one request had %d bytes", r.largest)
+	}
+}
+
+func TestManyNumbersArriveInSeveralParts(t *testing.T) {
+	r := startReceiver(t, takesAll)
+	sending, meters, err := destinationOf(r).sendMetrics()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const metrics = 40
+	for index := range metrics {
+		counter, _ := meters.Meter("test").Int64Counter(fmt.Sprintf("number.%d", index))
+		for user := range 1_000 {
+			counter.Add(context.Background(), 1, metric.WithAttributes(attribute.String("user", fmt.Sprintf("%d %s", user, randomText(100)))))
+		}
+	}
+	sending.sendAll()
+	if r.metrics != metrics || r.requests < 2 || r.largest > maxBodyBytes {
+		t.Errorf("%d of %d metrics arrived in %d requests of up to %d bytes", r.metrics, metrics, r.requests, r.largest)
 	}
 }
 
@@ -324,10 +396,12 @@ func TestTheKeyStaysWithVittasWhenAProxyWantsPeopleToSignIn(t *testing.T) {
 	proxy := httptest.NewServer(http.RedirectHandler(strings.Replace(page.URL, "127.0.0.1", "localhost", 1), http.StatusFound))
 	defer proxy.Close()
 	sending, tracer := startTraces(t, &receiver{Server: proxy})
-	measure(tracer, "work")
-	sending.sendAll()
-	if asked.Load() != 0 || !sending.outbox.connection.isKnown(forTraces) {
-		t.Errorf("the page was asked %d times, and the app was told: %v", asked.Load(), sending.outbox.connection.isKnown(forTraces))
+	text := said(t, func() {
+		measure(tracer, "work")
+		sending.sendAll()
+	})
+	if asked.Load() != 0 || !strings.Contains(text, "answered HTTP 302") {
+		t.Errorf("the page was asked %d times, and the app was told %q", asked.Load(), text)
 	}
 }
 
@@ -360,6 +434,31 @@ func said(t *testing.T, work func()) string {
 	_ = write.Close()
 	text, _ := io.ReadAll(read)
 	return string(text)
+}
+
+func TestARefusalIsSaidOnce(t *testing.T) {
+	c := newConnection("vittas")
+	text := said(t, func() {
+		// Each of them is about one batch, and the next one can be fine
+		for _, signal := range []signal{forLogs, forTraces, forLogs} {
+			if c.answered(signal, http.StatusRequestEntityTooLarge) || c.isAway(signal) {
+				t.Errorf("%s are not sent any more", signal)
+			}
+			c.answered(signal, http.StatusOK)
+		}
+		for range 3 {
+			c.answered(forLogs, http.StatusNotFound)
+			c.answered(forTraces, http.StatusNotFound)
+		}
+		c.answered(forTraces, http.StatusOK)
+		c.answered(forLogs, http.StatusOK)
+	})
+	want := "[vittas] vittas answered HTTP 413 instead of accepting logs\n" +
+		"[vittas] vittas answered HTTP 404 instead of accepting logs\n" +
+		"[vittas] Sending data works again\n"
+	if text != want {
+		t.Errorf("it said %q", text)
+	}
 }
 
 func TestWhatIsLostIsSaidAgainOnlyWhenItChanged(t *testing.T) {

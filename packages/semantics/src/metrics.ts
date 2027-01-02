@@ -5,7 +5,7 @@ export const RUNTIME_METRICS = {
   cpu: {
     name: 'process.cpu.utilization',
     unit: '1',
-    description: 'Share of all processors of the machine',
+    description: 'Share of the processors that the app can use',
   },
   eventLoopDelay: {
     name: 'nodejs.eventloop.delay.p99',

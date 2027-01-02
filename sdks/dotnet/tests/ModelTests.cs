@@ -294,6 +294,8 @@ public sealed partial class ModelTests
                         batch.Enqueue(number);
                     }
                     Run(() => entry.Decide(Outcome.Failed));
+                    // A connection is decided when the app accepts it and again when it is closed, which changes nothing
+                    entry.Decide(Outcome.Succeeded);
                     break;
                 case "DecideNext":
                     GoOn(batch.Dequeue());
@@ -333,7 +335,7 @@ public sealed partial class ModelTests
                 ["waiting"] = List(Waiting.Cast<object>()),
                 ["batch"] = List(batch.Cast<object>()),
                 ["alone"] = Set(stops.Keys.Except(isNext)),
-                ["over"] = (bool)Read(entry, "hasEnded")! ? "TRUE" : "FALSE",
+                ["over"] = (bool)Read(entry, "isDecided")! ? "TRUE" : "FALSE",
                 ["sent"] = List(sent),
             };
         }

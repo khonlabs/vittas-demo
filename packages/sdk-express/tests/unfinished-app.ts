@@ -29,6 +29,9 @@ app.post('/upload', function readFile(request, _response, next) {
   request.on('aborted', () => next(new Error('Request aborted')))
   request.resume()
 })
+app.post('/json', express.json({ type: () => true }), (_, response) => {
+  response.send('read')
+})
 app.post('/failed-upload', function readFile(request, _response, next) {
   request.on('aborted', () => next(new Error('The disk is full')))
   request.resume()

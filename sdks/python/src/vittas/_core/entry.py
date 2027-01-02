@@ -2,7 +2,7 @@
 
 import enum
 import threading
-import weakref
+import time
 from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -12,6 +12,7 @@ from opentelemetry.util.types import AttributeValue
 
 from .causes import causes_of
 from .safely import safely
+from .thrown import watch
 
 if TYPE_CHECKING:
     from .failure import Failure
@@ -25,6 +26,11 @@ _MAX_KNOWN = 32
 # A small method can run thousands of times in one request. When it was too quick to be sent this often, measuring it
 # again only costs time.
 _MANY = 1_000
+# Work that starts this long after its request or job is not a part of it anymore. A thread or timer that it started can
+# run for as long as the app does.
+_MAX_LEFTOVER_NS = 5_000_000_000
+# A step that began before can take longer, such as an import. But one with a loop in it may never end either.
+_MAX_LONG_WORK_NS = 600_000_000_000
 
 
 class Outcome(enum.Enum):
@@ -56,43 +62,13 @@ class Event:
     read: dict[object, Any] = field(default_factory=dict)
 
 
-class _Mark:
-    """Goes away together with the exception that it is on."""
-
-    __slots__ = ("__weakref__",)
-
-    def __reduce__(self) -> tuple[Any, ...]:
-        # An exception can go to another process, where nobody may know this class
-        return bool, ()
-
-
-_MARK = "__vittas__"
-
-
-def _watch(error: BaseException) -> Callable[[], object]:
-    """Gives something as long as the exception is there. An exception holds on to all variables of the functions that
-    it passed through, such as an open file, so nothing here may keep it longer than the app does."""
-    try:
-        return weakref.ref(error)
-    except TypeError:
-        # Those of Python itself can't be watched
-        pass
-    try:
-        mark = vars(error).get(_MARK)
-        if not isinstance(mark, _Mark):
-            mark = vars(error)[_MARK] = _Mark()
-        return weakref.ref(mark)
-    except TypeError:
-        # A few that are written in another language can't carry anything either
-        return lambda: error
-
-
 class Entry:
     """Whether an exception in a step is a failure depends on how its request ends: a service that finds nothing
     raises one as well, and the caller gets a 404 for it. So the steps wait for the end."""
 
     __slots__ = (
         "_around",
+        "_ended_at",
         "_known",
         "_lock",
         "_open",
@@ -100,7 +76,7 @@ class Entry:
         "_undecided",
         "attributes",
         "cause",
-        "has_ended",
+        "has_lost_caller",
         "hidden",
         "name",
     )
@@ -117,14 +93,28 @@ class Entry:
         self._open: dict[Step, None] = {}
         # How often each lazy step was not worth sending
         self._quick: dict[str, int] = {}
-        self.has_ended = False
+        self._ended_at: int | None = None
         # What went wrong although the answer says that all is well, as in GraphQL
         self.hidden: Failure | None = None
         # What went wrong before the framework made an answer from it. It only counts when the answer is a failure.
         self.cause: Failure | None = None
+        # The app could not read all of the body, because the caller is gone
+        self.has_lost_caller = False
         # What the caller asked for, when the address does not say it, as in GraphQL
         self.name = ""
         self.attributes: Mapping[str, AttributeValue] = {}
+
+    @property
+    def has_ended(self) -> bool:
+        return self._ended_at is not None
+
+    def is_long_over(self, *, is_running: bool) -> bool:
+        """Whether what runs now only has the context of the request or job because nothing replaced it. `is_running`
+        says that the step around the work has not ended."""
+        if self._ended_at is None:
+            return False
+        limit = _MAX_LONG_WORK_NS if is_running else _MAX_LEFTOVER_NS
+        return time.perf_counter_ns() - self._ended_at > limit
 
     def when_decided(self, work: Callable[[Outcome], None]) -> bool:
         """Does the work when it is known how the request or job ended. Says no when it already has."""
@@ -159,7 +149,7 @@ class Entry:
             self._undecided.clear()
             self._open.clear()
             self._known.clear()
-            self.has_ended = True
+            self._ended_at = time.perf_counter_ns()
         for work in undecided:
             safely(work)(outcome)
         for step in still_open:
@@ -173,7 +163,8 @@ class Entry:
                     return event
             # An exception of a job goes on to the request around it, and still went wrong only once
             event = Event() if self._around is None or self._around.has_ended else self._around.event_of(error)
-            self._known.append((_watch(error), id(error), causes, event))
+            # One that can't be watched is kept until then
+            self._known.append((watch(error) or (lambda: error), id(error), causes, event))
             return event
 
     def answer(self, error: BaseException, status: int) -> None:

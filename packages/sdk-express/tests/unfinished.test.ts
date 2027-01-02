@@ -17,13 +17,13 @@ describe.each([
   })
   afterAll(() => app[Symbol.asyncDispose]())
 
-  /** Sends a request with a part of its body. The caller leaves after a part of the answer, or when there is none for a while. */
+  /** The caller leaves after a part of the answer. One who sent only a part of the body gets none, and leaves after a while. */
   async function leave(method: string, path: string) {
     const { promise: isOver, resolve } = Promise.withResolvers<void>()
     const socket = connect(Number(new URL(app.url).port), 'localhost')
     const length = method === 'POST' ? 'content-length: 1000\r\n' : ''
     socket.write(`${method} ${path} HTTP/1.1\r\nhost: localhost\r\n${length}\r\n${length && 'a part'}`)
-    const timer = setTimeout(() => socket.destroy(), 200)
+    const timer = method === 'POST' ? setTimeout(() => socket.destroy(), 200) : undefined
     // An answer that is still on its way makes this an error for the app, and not only an end
     socket.once('data', () => socket.resetAndDestroy())
     socket.on('close', () => resolve()).on('error', () => {})
@@ -49,6 +49,7 @@ describe.each([
     ['GET', '/download', '200'],
     ['GET', '/export', '200'],
     ['POST', '/upload', undefined],
+    ['POST', '/json', undefined],
   ])('a caller who leaves during %s %s is no failure of the app', async (method, path, status) => {
     expect(await leave(method, path)).toEqual({ status, failed: false, errors: [] })
   })

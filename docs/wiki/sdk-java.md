@@ -25,12 +25,16 @@ Spring makes nearly everything in an app and says when. So the starter needs no 
 - **A request starts before the first filter and ends after the page for an error**, in a listener of the server. `Aftermath` keeps the thread connected until then, because Tomcat writes about an exception after the last filter returned
 - **Parts inside of Spring change once every bean is ready.** The app can still look at them and put its own in while it starts, and `AfterStartup` waits for that
 - **What an exception means is known at the end.** `ErrorSteps` hears about it before the app makes an answer of it, and never answers by itself. Until then a request or job keeps only what is still open and its last 100 failures, [as in Go](sdk-go.md#what-stays-in-memory)
+- **A WebSocket belongs to its request until it is closed.** The servers tell nobody about that once the connection is upgraded, so `OpenConnections` finds the request of a handler by `Sec-WebSocket-Key`, and `WatchedHandler` stands around the handlers that the app gave to Spring. Nobody tells it about `GraphQlWebSocketHandler`, `@ServerEndpoint` and SockJS, so their request ends when the connection is accepted
 - **Work on another thread is wrapped**, so that it knows its request. A `PriorityBlockingQueue` compares the tasks of the app with each other and cannot compare a wrapper, so the SDK leaves such threads alone
+- **What a request or job leaves behind belongs to it when it starts within 5 seconds of its end**, or within 10 minutes inside of a step that is still going on. That is [the rule of every SDK](adapters.md#steps). A thread that polls keeps the place of the request that started it, and would be a part of it for as long as the app runs. `StepContext.stepIn` decides this, the one place where everything asks where it belongs, by the rule in `Entry`
 - **A text that repeats input is cleaned by its shape.** `Message` knows how Java, Spring, Jackson and each driver write about a value that they refused. It also cleans lines at the level of an error and those of libraries, because Hibernate, Tomcat and Spring write the same texts to the log. Texts of the app itself are sent as they are
 - **The SDK records every trace, and does not ask others to.** `Propagation` passes on the decision of the app's own OpenTelemetry, then the flag of the caller, and says that the trace is recorded only when it starts here
 - **A line of the log is cut before it waits to be sent**, because thousands of long ones would fill the memory while the receiver is gone. The search for secrets in it runs on the thread that sends
+- **A refusal is said once for each status**, such as 413 for a body that is too large. It is about one batch, and the next one can be fine, so an app would say it again after every success. Nothing says that sending works again after it, because it always did. The same goes for [Go](sdk-go.md#sending)
 
 - **Sending never holds up the app.** A thread of the app puts what it measured into a queue without a lock. `Batches` packs it on another thread, and `Outbox` keeps each batch until Vittas has confirmed it. A full queue drops steps before it drops requests
+- **What counts is how long the data is, and not only how much.** `Weight` says about how many letters an item has. At most 8,192 items or 32 million letters wait for the thread that packs, and a batch closes at 2,048 items or 2 million letters. One that still has more than 4 MB goes in halves. Without that, one request with 2,500 long lines made a body of 16.9 MB, which Vittas refuses
 
 Without an API key no bean of the SDK exists, so tests of the app run as if the starter were not there.
 
@@ -74,4 +78,6 @@ Many Java apps have the agent, the starter of OpenTelemetry or Micrometer Tracin
 - **A native image.** It has no classes made at runtime, which all of the above needs
 - **A `WebClient` that asks again inside the same reactive chain** gets a step for the first request only, because the second one runs on a thread that knows nothing about the caller
 - **Thread pools of a class of their own**, such as `ScheduledThreadPoolExecutor`. The work runs, but is not connected to its request
+- **An exception in `submit` or a `CompletableFuture` that nobody asks for.** Java keeps it in the future and tells nobody, and looking into every future would also find those that the app deals with later. What ends a thread, as with `execute`, is seen
+- **What nobody catches, after the app has set its own `Thread.setDefaultUncaughtExceptionHandler`** once Spring Boot has started. Java has one place for that, and the last one wins. A thread with a handler of its own asks only that one
 - The rest is in the [README](../../sdks/java/README.md#what-it-does-not-measure)

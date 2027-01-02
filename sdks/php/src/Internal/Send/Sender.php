@@ -20,16 +20,20 @@ final class Sender
     /** In seconds. Longer than this is too long to have every request wait for it. */
     private const SLOW = 1;
 
-    /** More than this waits only while the receiver does not answer. */
+    /**
+     * For each kind of data, compressed. Dropping new data is better than using memory without end. What came first says
+     * how the trouble began.
+     */
     private const MAX_WAITING = 8_000_000;
 
     /** Keeps connections open for the next time, in a process that lives longer than one request. */
     private ?CurlMultiHandle $requests = null;
 
-    /** @var list<array{Signal, string}> */
+    /** @var list<array{Signal, string, int}> what was compressed, and how many items are in it */
     private array $waiting = [];
 
-    private int $size = 0;
+    /** @var array<string, int> how many bytes wait of each kind of data */
+    private array $sizes = [];
 
     public function __construct(
         private readonly string $endpoint,
@@ -37,20 +41,25 @@ final class Sender
         private readonly Connection $connection,
     ) {}
 
-    /** @param  string  $payload  what OTLP calls a request, in JSON */
-    public function add(Signal $signal, string $payload): void
+    /**
+     * @param  string  $payload  what OTLP calls a request, in JSON
+     * @param  int  $count  how many steps, lines or numbers are in it
+     */
+    public function add(Signal $signal, string $payload, int $count): void
     {
-        $this->keep($signal, (string) gzencode($payload, 1));
+        $this->keep($signal, (string) gzencode($payload, 1), $count);
     }
 
-    private function keep(Signal $signal, string $body): void
+    private function keep(Signal $signal, string $body, int $count): void
     {
-        $this->waiting[] = [$signal, $body];
-        $this->size += strlen($body);
-        // The oldest data goes first. Better than using memory without end.
-        while ($this->size > self::MAX_WAITING && $this->waiting !== []) {
-            $this->size -= strlen(array_shift($this->waiting)[1]);
+        $size = ($this->sizes[$signal->value] ?? 0) + strlen($body);
+        if ($size > self::MAX_WAITING) {
+            $this->connection->dropped($count);
+
+            return;
         }
+        $this->sizes[$signal->value] = $size;
+        $this->waiting[] = [$signal, $body, $count];
     }
 
     public function send(): void
@@ -61,7 +70,7 @@ final class Sender
         $this->connection->startTrying();
         $batches = $this->waiting;
         $this->waiting = [];
-        $this->size = 0;
+        $this->sizes = [];
         $answers = [];
         $startedAt = hrtime(true);
         foreach ($this->post($batches) as $index => $status) {
@@ -79,13 +88,13 @@ final class Sender
     }
 
     /**
-     * @param  list<array{Signal, string}>  $batches
+     * @param  list<array{Signal, string, int}>  $batches
      * @return list<int> the status of each answer, or 0 when there was none
      */
     private function post(array $batches): array
     {
         $this->requests ??= self::open();
-        $sending = array_map(fn (array $batch) => $this->request(...$batch), $batches);
+        $sending = array_map(fn (array $batch) => $this->request($batch[0], $batch[1]), $batches);
         foreach ($sending as $request) {
             curl_multi_add_handle($this->requests, $request);
         }

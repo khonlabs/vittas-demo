@@ -3,6 +3,7 @@
 from collections.abc import Awaitable, Callable, Iterable, MutableMapping
 from typing import Any
 
+from .open_ended import SWITCHING_PROTOCOLS
 from .request import HTTPRequest, Incoming, size_in, split_host, start_request
 from .safely import safely
 from .step import current_step
@@ -43,9 +44,13 @@ def begin(scope: Scope) -> HTTPRequest | None:
     return start_request(read_request(scope))
 
 
-def _length_of(headers: Iterable[tuple[bytes, bytes]]) -> int | None:
-    lengths = (size_in(value.decode("latin-1")) for name, value in headers if name.lower() == b"content-length")
-    return next(lengths, None)
+def _header(headers: Iterable[tuple[bytes, bytes]], wanted: bytes) -> str | None:
+    return next((value.decode("latin-1") for name, value in headers if name.lower() == wanted), None)
+
+
+def _keeps_headers(send: Send) -> bool:
+    """Daphne sends the headers with the first part of the body. Other servers send them as soon as they have them."""
+    return getattr(getattr(send, "func", send), "__module__", None) == "daphne.server"
 
 
 class Exchange:
@@ -91,7 +96,7 @@ class Exchange:
 
     async def receive(self) -> Message:
         message = await self._receive()
-        if message["type"] == "http.disconnect" and self._status is None:
+        if message["type"] in {"http.disconnect", "websocket.disconnect"} and self._status is None:
             self._has_left = True
         return message
 
@@ -107,13 +112,26 @@ class Exchange:
     def _follow(self, message: Message) -> None:
         kind = message["type"]
         if kind == "http.response.body":
-            self._size += len(message.get("body", b""))
+            size = len(message.get("body", b""))
+            self._request.send_part(size)
+            self._size += size
             if not message.get("more_body", False):
                 self._is_whole = True
                 self._end()
         elif kind == "http.response.start":
+            headers = [*message.get("headers", ())]
             self._status = message["status"]
-            self._length = _length_of(message.get("headers", ()))
+            self._length = size_in(_header(headers, b"content-length"))
+            self._request.content_type = _header(headers, b"content-type")
+            if not _keeps_headers(self._send):
+                self._request.send_headers()
+        elif kind == "websocket.accept":
+            self._status = SWITCHING_PROTOCOLS
+            self._request.send_headers()
+        elif kind == "websocket.close" and self._status is None:
+            self._status = 403
+        elif kind == "websocket.http.response.start":
+            self._status = message["status"]
         elif kind == "http.response.pathsend":
             self._size = self._length or 0
             self._is_whole = True
@@ -135,7 +153,8 @@ class Exchange:
             return
         # A server answers with 500 for an app that ends without an answer
         status = 500 if self._status is None else self._status
-        request.end(status, self._route(self.scope), self._size, has_left=self._has_left)
+        size = self._size if self.scope["type"] == "http" else None
+        request.end(status, self._route(self.scope), size, has_left=self._has_left)
 
     @safely
     def break_off(self, error: BaseException) -> None:
@@ -144,6 +163,9 @@ class Exchange:
         all is well, but the caller gets half of it."""
         step = self._request.step
         if step.entry is None or step.has_ended or self._is_cut or not isinstance(error, Exception):
+            return
+        if step.entry.event_of(error).is_recorded:
+            # By the job for a message of a WebSocket
             return
         if self._status is None:
             step.entry.cause = step.failure_of(error)

@@ -14,6 +14,7 @@ from opentelemetry.context import Context, create_key
 from opentelemetry.trace import Span, SpanContext, SpanKind, Status, StatusCode
 from opentelemetry.util.types import AttributeValue
 
+from .caller_left import says_caller_left
 from .context import attach, get_current
 from .entry import Entry, Outcome
 from .failure import Failure
@@ -21,6 +22,7 @@ from .layer import Layer
 from .locks import make_lock
 from .runtime import Runtime, running
 from .safely import report_mistake, safely
+from .thrown import remember
 
 # Work that ends faster than this and calls nothing else does not help explain a slow request
 _NOTABLE_NS = 1_000_000
@@ -109,7 +111,7 @@ class Step:
         self.entry = entry
         self._around = around
         self._depth: int = around._depth + 1 if around else 0
-        # What the span goes under. Mostly the step around it, but a library can make spans between the two.
+        # What the span goes under when that is not the step around it, because a library can make spans between the two
         self._parent = parent
         # The clock of the machine can jump, so the time that passes is counted apart
         self._ticks = time.perf_counter_ns()
@@ -141,7 +143,8 @@ class Step:
     def _start_span(self) -> Span:
         options = self.options
         framework = self._runtime.framework
-        parent = None if self._parent is None else self._parent.get_span_context()
+        above = self._parent or (None if self._around is None else self._around.span)
+        parent = None if above is None else above.get_span_context()
         return self._runtime.tracer.start_span(
             options.name,
             parent if parent is not None and parent.is_valid else None,
@@ -196,20 +199,29 @@ class Step:
 
     def failure_of(self, error: BaseException, *, is_answer: bool = False) -> Failure:
         event = None if self.entry is None else self.entry.event_of(error)
+        if self.entry is not None and event is not None and says_caller_left(error):
+            self.entry.has_lost_caller = event.is_expected = True
+        is_entry = self._around is None and self.entry is not None
+        remember(error, self.span.get_span_context(), is_entry=is_entry)
         return Failure(error, self.options.server, event=event, is_answer=is_answer)
 
     @property
     def around(self) -> "Step | None":
         return self._around
 
-    @safely
-    def end_quietly(self) -> None:
-        """Ends the step after someone else has said how it went."""
-        self._finish()
+    @property
+    def passed(self) -> int:
+        """How long it has been going on, in nanoseconds."""
+        return max(time.perf_counter_ns() - self._ticks, 0)
 
-    def _finish(self, *, is_undecided: bool = False) -> bool:
+    @safely
+    def end_quietly(self, passed: int | None = None) -> None:
+        """Ends the step after someone else has said how it went."""
+        self._finish(passed)
+
+    def _finish(self, passed: int | None = None, *, is_undecided: bool = False) -> bool:
         """Says whether this was the first time."""
-        ended_at = self._started_at + max(time.perf_counter_ns() - self._ticks, 0)
+        ended_at = self._started_at + (self.passed if passed is None else passed)
         with _lock:
             if self._has_ended:
                 return False
@@ -257,14 +269,19 @@ class StepSpan(Span):
 
     __slots__ = ("_step",)
 
-    # Whether it will stand for another step later
-    is_changing = False
-
     def __init__(self, step: Step | None) -> None:
         self._step = step
 
     @property
     def step(self) -> Step | None:
+        """Nothing when its request or job has long ended. Everything asks here where it belongs: steps, lines in the
+        log, metrics, messages for a queue and spans of the app."""
+        step = self._find()
+        if step is None or step.entry is None or not step.entry.is_long_over(is_running=not step.has_ended):
+            return step
+        return None
+
+    def _find(self) -> Step | None:
         return self._step
 
     def context(self, within: Context) -> Context:
@@ -359,24 +376,23 @@ def start_step(options: StepOptions, context: Context, started_at: int | None = 
         return None
     place = _place_in(context)
     around = None if place is None else place.step
-    # Mostly the two are the same, because no library made a span in between
-    parent = place if around is not None and context.get(SPAN) is place else current_span(context)
-    if parent is None:
+    # Mostly nothing is in between, because no library made a span there
+    between = None if context.get(SPAN) is place else current_span(context)
+    if between is place:
+        between = None
+    if around is None and between is None:
         return None
     if around is not None:
         if around._depth >= _MAX_DEPTH or (_is_part_of(options, around) and not around.has_ended):
             return None
         if options.is_lazy and around.entry is not None and around.entry.is_always_quick(options.name):
             return None
-        if place is not None and place.is_changing and parent is place:
-            # The span of the new step is made later, and still belongs to this one
-            parent = StepSpan(around)
     step = Step(
         runtime,
         options,
         entry=around.entry if around else None,
         around=around,
-        parent=parent,
+        parent=between,
         started_at=started_at,
     )
     if not options.is_lazy:

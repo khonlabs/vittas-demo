@@ -1,6 +1,6 @@
-import { tracingChannel, type TracingChannelSubscribers } from 'node:diagnostics_channel'
 import { format, stripVTControlCharacters } from 'node:util'
 import { LOG_LEVELS, type LogLevel } from '@vittas/semantics'
+import { listen } from './channels'
 import { captureLine, type LogLine, sendLine } from './logs'
 
 /** Without `trace`, which prints the functions that called it. One of ours would be the first of them. */
@@ -64,10 +64,7 @@ function readPino({ result = '{}', arguments: [, text, level] }: PinoLine): LogL
   }
 }
 
-const capturePino = () =>
-  tracingChannel<PinoLine>('pino_asJson').subscribe({
-    end: (line) => sendLine(() => readPino(line)),
-  } as TracingChannelSubscribers<PinoLine>)
+const capturePino = () => listen<PinoLine>('pino_asJson', { end: (line) => sendLine(() => readPino(line)) })
 
 /** Any other logger can send to OpenTelemetry by itself, which hands its lines to the provider that the SDK set up */
 export function captureLoggers() {

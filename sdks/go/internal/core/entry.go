@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"go.opentelemetry.io/otel/trace"
 )
@@ -38,6 +40,14 @@ func outcomeOf(status int) outcome {
 // Without a limit, a job that runs for days would keep all of them in memory.
 const maxFailures = 100
 
+const (
+	// Work that starts this long after its request or job is not a part of it anymore. A goroutine that it started can run
+	// for as long as the app does.
+	maxLeftover = 5 * time.Second
+	// A step that began before can take longer, such as an import. But one with a loop in it may never end either.
+	maxLongWork = 10 * time.Minute
+)
+
 // A step that failed before the request or job around it has ended
 type failedStep struct {
 	step    *Step
@@ -50,7 +60,10 @@ func (f failedStep) decide(outcome outcome) { f.step.decide(f.failure, outcome) 
 // a service that finds nothing returns an error as well, and the caller gets a 404 for it.
 type entry struct {
 	mutex sync.Mutex
-	ended bool
+	// When the caller had the whole answer
+	endedAt atomic.Pointer[time.Time]
+	// The caller knows how it went, so later failures don't wait for that
+	answered bool
 	// Steps that the app may forget to end, such as a query whose rows it never closes
 	open map[*Step]struct{}
 	// The latest failures
@@ -69,15 +82,29 @@ func newEntry(callers context.Context) *entry {
 	return &entry{unsampled: caller.IsRemote() && !caller.IsSampled()}
 }
 
+// Says whether what runs now only has the context of the request or job because nothing replaced it.
+// `isRunning` is about the step around the work.
+func (e *entry) isLongOver(isRunning func() bool) bool {
+	if e == nil {
+		return false
+	}
+	endedAt := e.endedAt.Load()
+	if endedAt == nil {
+		return false
+	}
+	passed := time.Since(*endedAt)
+	return passed > maxLongWork || passed > maxLeftover && !isRunning()
+}
+
 func (e *entry) isUnsampled() bool { return e != nil && e.unsampled }
 
-func (e *entry) hasEnded() bool {
+func (e *entry) isAnswered() bool {
 	if e == nil {
 		return false
 	}
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
-	return e.ended
+	return e.answered
 }
 
 func (e *entry) fail(problem *failure) {
@@ -101,7 +128,7 @@ func (e *entry) watch(step *Step) {
 	}
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
-	if e.ended {
+	if e.endedAt.Load() != nil {
 		return
 	}
 	if e.open == nil {
@@ -127,7 +154,7 @@ func (e *entry) decideLater(failed failedStep) {
 	}
 	e.mutex.Lock()
 	result := unknown
-	if !e.ended {
+	if !e.answered {
 		e.waiting = append(e.waiting, failed)
 		if len(e.waiting) <= maxFailures {
 			e.mutex.Unlock()
@@ -140,18 +167,39 @@ func (e *entry) decideLater(failed failedStep) {
 	failed.decide(result)
 }
 
-// Work that failed first goes first, so an error is recorded in the deepest step
+// Decides about every failure, because the request or job has ended
 func (e *entry) decide(outcome outcome) {
 	if e == nil {
 		return
 	}
 	e.mutex.Lock()
-	open, waiting, hidden := e.open, e.waiting, e.hidden
-	e.open, e.waiting, e.ended = nil, nil, true
+	open, now := e.open, time.Now()
+	e.open = nil
+	e.endedAt.Store(&now)
+	waiting, hidden := e.answer()
 	e.mutex.Unlock()
 	for step := range open {
 		step.End(nil)
 	}
+	decideAll(waiting, hidden, outcome)
+}
+
+// The app has accepted a connection that can stay open for hours. What fails on it shows right away and not at its end.
+func (e *entry) accept() {
+	e.mutex.Lock()
+	waiting, hidden := e.answer()
+	e.mutex.Unlock()
+	decideAll(waiting, hidden, succeeded)
+}
+
+func (e *entry) answer() (waiting []failedStep, hidden *failure) {
+	waiting = e.waiting
+	e.waiting, e.answered = nil, true
+	return waiting, e.hidden
+}
+
+// Work that failed first goes first, so an error is recorded in the deepest step
+func decideAll(waiting []failedStep, hidden *failure, outcome outcome) {
 	// When one of several functions fails, an app often cancels the others, which then fail because of that
 	hasReason := hidden != nil && !hidden.isCanceled() ||
 		slices.ContainsFunc(waiting, func(failed failedStep) bool { return !failed.failure.isCanceled() })
@@ -169,7 +217,7 @@ func (e *entry) isNew(err error) bool {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
 	// Too many others came after it
-	if !e.ended {
+	if !e.answered {
 		return false
 	}
 	for _, known := range e.recorded {

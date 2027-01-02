@@ -290,12 +290,11 @@ request GET /
   handler GET /`))
 }
 
-func TestAWebSocketIsMeasuredUntilItIsOpen(t *testing.T) {
+func TestAWebSocketHasTheRouteAndTheStepsOfItsRequest(t *testing.T) {
 	answer := get(t, "/socket", "Connection: Upgrade", "Upgrade: websocket")
 	testkit.Equal(t, answer.Status, http.StatusSwitchingProtocols)
 	request := answer.Trace.Entry()
 	testkit.Equal(t, request.Attributes["http.response.status_code"], "101")
-	testkit.Equal(t, request.End.Sub(request.Start) < 50*time.Millisecond, true)
 	testkit.Equal(t, answer.Trace.Outline(), "request GET /socket\n  middleware Logger\n  middleware Recovery\n  handler GET /socket")
 }
 
@@ -328,4 +327,11 @@ func TestTheTimeOfAViewIsAStep(t *testing.T) {
 	testkit.Equal(t, step.Attributes["fw.native"], "c.HTML")
 	// Vittas would count a server span as one more request
 	testkit.Equal(t, step.Kind.String(), "SPAN_KIND_INTERNAL")
+}
+
+func TestGoStillClosesAWebSocketThatTheAppForgets(t *testing.T) {
+	engine := gin.New()
+	vittasgin.Use(engine)
+	engine.GET("/socket", func(c *gin.Context) { testkit.ForgetSocket(c.Writer) })
+	testkit.ExpectForgottenSocketToClose(t, engine, "/socket")
 }

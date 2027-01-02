@@ -79,6 +79,7 @@ The size of a pool is not sent, because `postgres` doesn't tell it.
 
 - The names and units come from the conventions of OpenTelemetry where they have one
 - `vittas.Counter` and the others in Go, `counter` in Python and `Vittas.counter` in Java and .NET work before the SDK has started too
+- Processor use means the same everywhere, which is what OpenTelemetry says about `process.cpu.utilization`: the processor time of the process, divided by the time that passed and by the number of processors that it may use. A container with a limit or a process that is bound to some processors may use fewer than the machine has. So 1 means that the process is short of them. One busy thread on 4 processors is 0.25. Of a limit such as 1.5, the SDKs for JavaScript, Python and PHP leave out the half, as Node.js does, and those for Go, Spring Boot and ASP.NET Core count it as a whole one, as Java and .NET do
 - PHP starts from zero with every request, so it sends how much was added and never a total. One process of a pool measures the whole pool every 30 seconds
 
 ### Secrets

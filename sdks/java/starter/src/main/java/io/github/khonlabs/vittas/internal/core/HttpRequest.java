@@ -46,6 +46,11 @@ public final class HttpRequest {
   /** What runs now, or nothing while the framework itself works. */
   private Step current;
 
+  /** When the headers and the first part of the body left the app, or 0 when they have not yet. */
+  private volatile long headersSentAt;
+
+  private volatile long partSentAt;
+
   private HttpRequest(String method, Step root) {
     this.method = method;
     this.root = root;
@@ -95,9 +100,10 @@ public final class HttpRequest {
    * @param route the pattern, such as {@code /orders/{id}}. Without it every ID would become its
    *     own route.
    * @param size of the body, or less than 0 when it is not known
+   * @param contentType the header, which tells an answer that stays open
    * @param hasLeft the caller did not wait for the answer
    */
-  public record Answer(String route, int status, long size, boolean hasLeft) {}
+  public record Answer(String route, int status, long size, String contentType, boolean hasLeft) {}
 
   /** Starts a request, or gives nothing when the SDK does not run. */
   public static HttpRequest start(Incoming incoming) {
@@ -154,6 +160,38 @@ public final class HttpRequest {
     root.entry().fail(Failure.of(thrown));
   }
 
+  /** The headers of the answer leave the app now. */
+  public void sendHeaders() {
+    if (headersSentAt == 0) {
+      headersSentAt = root.now();
+    }
+  }
+
+  /** A part of the body leaves the app now, and the headers with it at the latest. */
+  public void sendPart() {
+    if (partSentAt == 0) {
+      sendHeaders();
+      partSentAt = root.now();
+    }
+  }
+
+  /** Whether nothing more has to be known about when the answer went out. */
+  public boolean hasSentPart() {
+    return partSentAt != 0;
+  }
+
+  /**
+   * Ends a request whose connection goes on as a WebSocket, as soon as that is closed.
+   *
+   * @param handler what Spring found for the request
+   * @param key the header {@code Sec-WebSocket-Key}
+   */
+  public void endWithConnection(Answer answer, Object handler, String key) {
+    sendHeaders();
+    root.entry().accept();
+    OpenConnections.endWith(handler, key, () -> end(answer));
+  }
+
   /** Ends the request, and decides about every exception inside it. */
   public void end(Answer answer) {
     Step open = now();
@@ -181,6 +219,13 @@ public final class HttpRequest {
   }
 
   private void describe(Answer answer) {
+    OpenEnded.Sent sent = new OpenEnded.Sent(since(headersSentAt), since(partSentAt));
+    Double answeredMs =
+        OpenEnded.answeredMs(
+            method, answer.status(), answer.contentType(), sent, root.millisecondsAt(root.now()));
+    if (answeredMs != null) {
+      root.describe(Names.ANSWERED_MS, answeredMs);
+    }
     if (answer.route() != null) {
       if (!root.entry().isDescribed()) {
         root.rename(method + " " + answer.route());
@@ -197,6 +242,10 @@ public final class HttpRequest {
     if (size >= 0) {
       root.describe(Names.RESPONSE_SIZE, size);
     }
+  }
+
+  private Double since(long time) {
+    return time == 0 ? null : root.millisecondsAt(time);
   }
 
   /** The steps of a request all have the same context, which knows the one that runs now. */

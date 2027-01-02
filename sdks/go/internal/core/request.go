@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -39,6 +40,8 @@ type Answer struct {
 	Size int64
 	// IsBroken says that the app stopped in the middle of the answer, so the caller got a part of it.
 	IsBroken bool
+	// ContentType is the header. An answer that stays open is known by it.
+	ContentType string
 	// Writer is what the app wrote the answer to, for a server of `net/http`.
 	Writer http.ResponseWriter
 }
@@ -48,13 +51,18 @@ type HTTPRequest struct {
 	ctx    context.Context
 	method string
 	step   *Step
-	// Writer is what the app got from the adapter to answer with, for a framework on top of `net/http`.
-	Writer http.ResponseWriter
+	// HasOwnWriter says that the app got one from the adapter to answer with, for a framework on top of `net/http`.
+	HasOwnWriter bool
 	// What its functions go under
 	span      trace.Span
 	goroutine goroutine
+	sent      answerStart
 
 	mutex sync.Mutex
+	// The request goes on with another protocol, such as WebSocket
+	isUpgraded bool
+	// The one for that, until End
+	connection net.Conn
 	// The function that runs now
 	current *Passage
 	// See SwapLastError
@@ -198,13 +206,29 @@ func (i Incoming) describe() []attribute.KeyValue {
 	return attributes
 }
 
-// End ends the request, and decides about every error inside it.
+// End ends the request, and decides about every error inside it. When its connection goes on with another protocol, the
+// request goes on until someone closes that.
 func (r *HTTPRequest) End(answer Answer) {
 	if r == nil {
 		return
 	}
 	defer safely()
+	if connection := r.letGoOfConnection(); connection != nil {
+		// It holds the connection too
+		answer.Writer = nil
+		whenClosed(connection, func() { r.end(answer) })
+		return
+	}
+	r.end(answer)
+}
+
+func (r *HTTPRequest) end(answer Answer) {
+	defer safely()
 	r.goroutine.leave()
+	if r.hasUpgraded() {
+		// What the app says after that reaches nobody
+		answer.Status, answer.Size = http.StatusSwitchingProtocols, -1
+	}
 	if errors.Is(r.ctx.Err(), context.DeadlineExceeded) && isTimeoutWriter(answer.Writer) {
 		answer.Status, answer.Size = http.StatusServiceUnavailable, -1
 	}
@@ -247,6 +271,10 @@ func (r *HTTPRequest) End(answer Answer) {
 	if result == failed {
 		span.SetStatus(codes.Error, "")
 	}
+	end := float64(r.step.now().Sub(r.step.startedAt)) / float64(time.Millisecond)
+	if answered := answeredMs(r.method, answer.Status, answer.ContentType, r.sent.timing(), end); answered != nil {
+		span.SetAttributes(attribute.Float64("fw.answered_ms", *answered))
+	}
 	r.step.finish(false)
 }
 
@@ -272,7 +300,12 @@ func (a Answer) sent(method string) int64 {
 
 // Crash ends a request that got no answer, because no function of the app caught the panic.
 func (r *HTTPRequest) Crash(route string) {
-	r.End(Answer{Route: route, Status: 500, Size: -1})
+	if r != nil && r.hasUpgraded() {
+		// Nobody works on the connection any more, and some apps never close it then
+		r.end(Answer{Route: route, IsBroken: true})
+		return
+	}
+	r.End(Answer{Route: route, Status: http.StatusInternalServerError, Size: -1})
 }
 
 // IsRunning says whether a function of the app still works on the request, as it does after a timeout.
@@ -288,14 +321,30 @@ func (r *HTTPRequest) IsRunning() bool {
 // Upgrades says whether the caller wants to go on with another protocol, such as WebSocket.
 func Upgrades(request *http.Request) bool { return request.Header.Get("Upgrade") != "" }
 
-// Upgraded ends a request whose connection goes on with another protocol. A WebSocket can stay open for hours,
-// which says nothing about how fast the app answers.
-func (r *HTTPRequest) Upgraded(route string) {
+// Upgraded says that the app has accepted another protocol on this connection. The request lasts as long as the connection.
+func (r *HTTPRequest) Upgraded(connection net.Conn) {
 	if r == nil {
 		return
 	}
-	r.endCurrent()
-	r.End(Answer{Route: route, Status: http.StatusSwitchingProtocols, Size: -1})
+	defer safely()
+	r.SendsHeaders()
+	r.mutex.Lock()
+	r.isUpgraded, r.connection = true, connection
+	r.mutex.Unlock()
+	r.step.entry.accept()
+}
+
+func (r *HTTPRequest) hasUpgraded() bool {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	return r.isUpgraded
+}
+
+func (r *HTTPRequest) letGoOfConnection() (connection net.Conn) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	connection, r.connection = r.connection, nil
+	return connection
 }
 
 // SendContext gives the headers that let whoever receives them continue the trace of the context.

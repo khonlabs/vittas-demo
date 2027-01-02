@@ -1,5 +1,4 @@
 import { type Context, trace } from '@opentelemetry/api'
-import { contexts } from './contexts'
 import type { Step } from './step'
 
 /** An app may load the SDK as both ESM and CommonJS, and a step of one copy can be inside a step of the other */
@@ -40,8 +39,8 @@ export const settle = (context: Context) =>
  * The context of what comes after a step. It is the one around the step, plus what the app put in the context meanwhile, such as baggage.
  * A span that the app opened around what comes next stays around it.
  */
-export function contextAfter(step: Step, around: Context) {
-  const active = settle(contexts.active())
+export function contextAfter(step: Step, around: Context, running: Context) {
+  const active = settle(running)
   // An app can also go on from elsewhere, such as from the callback of another request that gave a connection back
   if (active === step.context || enclosing(active) !== step) return around
   if (trace.getSpan(active) !== step.span) return active
@@ -80,4 +79,13 @@ export class StepContext implements Context {
   #copy() {
     return trace.setSpan(this.#rest, this.#step.span).setValue(STEP, this.#step)
   }
+
+  /** Copying would make the span of a step that is too short to need one */
+  static leave(context: Context) {
+    return context instanceof StepContext ? context.#rest : context
+  }
 }
+
+/** The context without steps and spans */
+export const leaveSteps = (context: Context) =>
+  trace.deleteSpan(StepContext.leave(settle(context))).deleteValue(STEP)

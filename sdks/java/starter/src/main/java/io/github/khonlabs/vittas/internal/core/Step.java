@@ -172,7 +172,7 @@ public final class Step {
   public static Context contextForSdk() {
     Context context = Context.current();
     Step step = currentForSdk();
-    if (Tracing.running().isOffered() && step == in(context)) {
+    if (Tracing.running().isOffered() && step == in(context) && !StepContext.isLeft(context)) {
       return context;
     }
     return step == NONE ? Context.root() : step.contextIn(Context.root()).with(step.asSpan);
@@ -184,6 +184,23 @@ public final class Step {
    */
   static Context contextOf(Span span) {
     return Context.root().with(Span.wrap(span.getSpanContext()));
+  }
+
+  /** The request or job of this step has long ended, so nothing that starts now belongs to it. */
+  boolean isLongOver() {
+    return entry != null && entry.isLongOver(this);
+  }
+
+  /** Says whether this step is not over, or one around it is not. */
+  boolean isRunning() {
+    for (Step step = this; step != null; step = step.around) {
+      synchronized (step) {
+        if (!step.hasEnded) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Makes this the step that further work on this thread belongs to, until the scope is closed. */
@@ -352,6 +369,16 @@ public final class Step {
     }
     hasEnded = true;
     return true;
+  }
+
+  /** The clock of this request or job. */
+  long now() {
+    return clock.now();
+  }
+
+  /** How long after the start of this step it was. */
+  double millisecondsAt(long time) {
+    return (time - startedAt) / 1_000_000.0;
   }
 
   /** Says whether this was the first time. */

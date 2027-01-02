@@ -247,15 +247,11 @@ func (o *logOutput) Write(text []byte) (int, error) {
 	case strings.HasPrefix(writer, "log/slog."):
 		return written, err
 	case strings.Contains(writer, "Fatal"):
-		line.level = levelFatal
+		line.level, line.isLast = levelFatal, true
 	case strings.Contains(writer, "Panic"):
 		line.level = levelError
 	}
 	line.send(context.Background())
-	if line.level == levelFatal {
-		// `log.Fatal` ends the process as soon as the line is written
-		Flush()
-	}
 	return written, err
 }
 
@@ -318,7 +314,8 @@ func readLine(text string) (line logLine) {
 		return text
 	}
 	line.message = take(messageFields...)
-	line.level = levelNamed(take(levelFields...))
+	level := take(levelFields...)
+	line.level, line.isLast = levelNamed(level), isFatal(level)
 	line.logger = firstOf(take("logger"), line.logger)
 	if message := take(errorFields...); message != "" {
 		line.attributes = append(line.attributes,
@@ -336,13 +333,11 @@ func readLine(text string) (line logLine) {
 
 // Log sends a line of a logger that only the adapter of its framework knows.
 func Log(level, logger, message string) {
-	line := logLine{at: time.Now(), level: levelNamed(level), logger: logger, message: message}
+	line := logLine{at: time.Now(), level: levelNamed(level), logger: logger, message: message, isLast: isFatal(level)}
 	line.send(context.Background())
-	if line.level == levelFatal {
-		// The process often ends as soon as the line is written
-		Flush()
-	}
 }
+
+func isFatal(level string) bool { return strings.EqualFold(level, "fatal") }
 
 func levelNamed(name string) level {
 	name = strings.ToLower(name)

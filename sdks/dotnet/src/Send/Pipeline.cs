@@ -22,8 +22,14 @@ internal sealed class Pipeline
     /// </summary>
     private const int Many = 2_048;
 
-    /// <summary>Vittas takes 16 MB at once, and a letter can have three bytes.</summary>
+    /// <summary>The same for about how many letters they have.</summary>
     private const long Heavy = 2 * 1024 * 1024;
+
+    /// <summary>
+    /// Vittas takes at most 16 MB at a time, before they are compressed. Letters do not say how large a batch is, because
+    /// one can have three bytes.
+    /// </summary>
+    private const int MaxBody = 4 * 1024 * 1024;
 
     /// <summary>Often enough to see a short peak, and rare enough to cost nothing.</summary>
     private static readonly TimeSpan MetricsInterval = TimeSpan.FromSeconds(30);
@@ -166,23 +172,37 @@ internal sealed class Pipeline
         for (int start = 0, count; start < items.Count; start += count)
         {
             count = CountOfBatch(items, start);
-            var batch = items.Skip(start).Take(count);
-            ReadOnlyMemory<byte>? bytes = null;
-            try
-            {
-                Otlp.Pack(packed, app, batch);
-                bytes = Compress();
-            }
-            catch (Exception mistake)
-            {
-                Safely.Report(mistake);
-            }
-            lane.Post(count, bytes);
+            Pack(lane, items, start, count);
         }
         lock (gate)
         {
             Monitor.PulseAll(gate);
         }
+    }
+
+    /// <summary>Those that are too large together go in halves.</summary>
+    private void Pack(Lane lane, IReadOnlyList<IItem> items, int start, int count)
+    {
+        ReadOnlyMemory<byte>? bytes = null;
+        var isTooLarge = false;
+        try
+        {
+            Otlp.Pack(packed, app, items.Skip(start).Take(count));
+            isTooLarge = packed.Written.Length > MaxBody && count > 1;
+            bytes = isTooLarge ? null : Compress();
+        }
+        catch (Exception mistake)
+        {
+            Safely.Report(mistake);
+        }
+        if (isTooLarge)
+        {
+            var half = count / 2;
+            Pack(lane, items, start, half);
+            Pack(lane, items, start + half, count - half);
+            return;
+        }
+        lane.Post(count, bytes);
     }
 
     private static int CountOfBatch(IReadOnlyList<IItem> items, int start)
@@ -216,10 +236,7 @@ internal sealed class Pipeline
         var batch = lane.First()!;
         var failures = connection.FailuresOf(lane.Signal);
         var reply = receiver.Send(lane.Signal, batch.Bytes, failures);
-        if (lanes.Sum(each => each.TakeDropped()) > 0)
-        {
-            connection.HasDropped();
-        }
+        connection.HasDropped(lanes.Sum(each => each.TakeDropped()));
         if (connection.Answered(lane.Signal, reply.Status, reply.Reason))
         {
             rests[(int)lane.Signal] = Stopwatch.GetTimestamp() + Ticks(RestAfter(failures, reply));

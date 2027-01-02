@@ -10,6 +10,7 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The request or job that steps belong to. Whether an exception in one of them is a failure depends
@@ -24,6 +25,18 @@ final class Entry {
    * memory.
    */
   private static final int MAX_FAILURES = 100;
+
+  /**
+   * Work that starts this long after its request or job is not a part of it anymore. A thread that
+   * it started can run for as long as the app does.
+   */
+  private static final long MAX_LEFTOVER = TimeUnit.SECONDS.toNanos(5);
+
+  /**
+   * A step that began before can take longer, such as an import. But one with a loop in it may
+   * never end either.
+   */
+  private static final long MAX_LONG_WORK = TimeUnit.MINUTES.toNanos(10);
 
   /** A step that failed before the request or job around it has ended. */
   private record FailedStep(Step step, Failure failure) {
@@ -45,7 +58,13 @@ final class Entry {
   /** The app said what the request is, which tells more than its URL. */
   private boolean isDescribed;
 
+  /** The caller knows how it went, so later failures don't wait for that. */
+  private boolean isAnswered;
+
   private boolean hasEnded;
+
+  /** By the clock of {@link System#nanoTime}. Only means something when it has ended. */
+  private long endedAt;
 
   /** Steps that the app may forget to end, such as a request whose answer it never closes. */
   private final Set<Step> open = new HashSet<>();
@@ -78,6 +97,28 @@ final class Entry {
 
   synchronized boolean hasEnded() {
     return hasEnded;
+  }
+
+  /**
+   * Says whether what runs now only has the context of the request or job because nothing replaced
+   * it.
+   *
+   * @param around the step around the work
+   */
+  boolean isLongOver(Step around) {
+    long passed;
+    synchronized (this) {
+      if (!hasEnded) {
+        return false;
+      }
+      passed = System.nanoTime() - endedAt;
+    }
+    return passed > MAX_LONG_WORK || passed > MAX_LEFTOVER && !around.isRunning();
+  }
+
+  /** For tests, which cannot wait for so long. */
+  synchronized void letPass(long time, TimeUnit unit) {
+    endedAt -= unit.toNanos(time);
   }
 
   synchronized void begin(Step step) {
@@ -120,7 +161,7 @@ final class Entry {
     FailedStep ready = new FailedStep(step, failure);
     Outcome outcome = Outcome.UNKNOWN;
     synchronized (this) {
-      if (!hasEnded) {
+      if (!isAnswered) {
         waiting.add(ready);
         if (waiting.size() <= MAX_FAILURES) {
           return;
@@ -132,28 +173,44 @@ final class Entry {
     ready.decide(outcome);
   }
 
-  /**
-   * Work that failed first goes first, so an exception is recorded in the deepest step. Those of
-   * other threads go last.
-   */
+  /** Decides about every failure, because the request or job has ended. */
   void decide(Outcome outcome) {
     List<Step> unfinished;
     List<FailedStep> failed;
     synchronized (this) {
       unfinished = List.copyOf(open);
-      failed = waiting.stream().sorted(comparing(FailedStep::isElsewhere)).toList();
       open.clear();
-      waiting.clear();
       hasEnded = true;
+      endedAt = System.nanoTime();
+      failed = answer();
     }
     unfinished.forEach(Step::end);
     failed.forEach(step -> Safely.run(() -> step.decide(outcome)));
   }
 
+  /**
+   * The app has accepted a connection that can stay open for hours. What fails on it shows right
+   * away and not at its end.
+   */
+  void accept() {
+    answer().forEach(step -> Safely.run(() -> step.decide(Outcome.SUCCEEDED)));
+  }
+
+  /**
+   * Gives what failed until now. Work that failed first goes first, so an exception is recorded in
+   * the deepest step. Those of other threads go last.
+   */
+  private synchronized List<FailedStep> answer() {
+    List<FailedStep> failed = waiting.stream().sorted(comparing(FailedStep::isElsewhere)).toList();
+    waiting.clear();
+    isAnswered = true;
+    return failed;
+  }
+
   /** Says whether this exception is a new event, and remembers it. */
   synchronized boolean isNew(Failure failure) {
     // Too many others came after it
-    if (!hasEnded) {
+    if (!isAnswered) {
       return false;
     }
     Throwable thrown = failure.thrown();

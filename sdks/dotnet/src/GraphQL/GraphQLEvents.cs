@@ -24,7 +24,6 @@ internal static class GraphQLEvents
     private static readonly Event[] OfOperations =
     [
         new("ExecuteOperation", (Func<object, IDisposable>)OperationSteps.Execute),
-        new("ExecuteSubscription", (Func<object, IDisposable>)OperationSteps.Subscribe),
         new("OnSubscriptionEvent", (Func<object, IDisposable>)OperationSteps.Receive),
         new("SubscriptionEventError", (Action<object>)OperationSteps.Fail, true),
         new("RequestError", (Action<object>)OperationSteps.Fail, true),

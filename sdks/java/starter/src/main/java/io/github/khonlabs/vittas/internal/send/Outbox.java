@@ -8,13 +8,20 @@ import io.opentelemetry.api.trace.TraceFlags;
 import io.opentelemetry.api.trace.TraceState;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.zip.Deflater;
+import java.util.zip.GZIPOutputStream;
 
 /**
  * Batches of one kind of data on their way to Vittas, one after the other on a thread of its own. A
@@ -28,6 +35,9 @@ final class Outbox {
    * using memory without end.
    */
   private static final int MAX_WAITING_BYTES = 16 * 1024 * 1024;
+
+  /** Vittas takes at most 16 MB at a time, before they are compressed. */
+  private static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
 
   static final Duration TIMEOUT = Duration.ofSeconds(5);
 
@@ -80,9 +90,42 @@ final class Outbox {
     Threads.named("vittas-send-" + signal.id()).newThread(this::work).start();
   }
 
-  synchronized void post(byte[] batch) {
+  /**
+   * Packs items and sends them when it is their turn. Those that are too large together go in
+   * halves.
+   */
+  <T> void post(List<T> items, Function<List<T>, byte[]> pack) {
+    byte[] body = pack.apply(items);
+    if (body.length > MAX_BODY_BYTES && items.size() > 1) {
+      int half = items.size() / 2;
+      post(items.subList(0, half), pack);
+      post(items.subList(half, items.size()), pack);
+      return;
+    }
+    post(compress(body), items.size());
+  }
+
+  private static byte[] compress(byte[] bytes) {
+    ByteArrayOutputStream compressed = new ByteArrayOutputStream(bytes.length / 4);
+    try (GZIPOutputStream out = new Fast(compressed)) {
+      out.write(bytes);
+    } catch (IOException impossible) {
+      throw new UncheckedIOException(impossible);
+    }
+    return compressed.toByteArray();
+  }
+
+  /** Takes a third of the time of the usual level, for a batch that is a little larger. */
+  private static final class Fast extends GZIPOutputStream {
+    Fast(ByteArrayOutputStream out) throws IOException {
+      super(out, 8_192);
+      def.setLevel(Deflater.BEST_SPEED);
+    }
+  }
+
+  private synchronized void post(byte[] batch, int count) {
     if (waitingBytes + batch.length > MAX_WAITING_BYTES) {
-      connection.dropped();
+      connection.dropped(count);
       return;
     }
     waiting.add(batch);

@@ -11,7 +11,7 @@ const OPEN_ENDED_TYPES = new Set([
   'multipart/x-mixed-replace',
 ])
 /** From here on the connection belongs to another protocol, such as a WebSocket */
-const SWITCHING_PROTOCOLS = 101
+export const SWITCHING_PROTOCOLS = 101
 
 /** What the header starts with. OpenTelemetry sends a header as a list, such as `["text/event-stream; charset=utf-8"]`. */
 const MEDIA_TYPE = /^(?:\[")?([\w.+-]+\/[\w.+-]+)/

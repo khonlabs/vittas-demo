@@ -102,7 +102,7 @@ A name such as `require_user` or `TenantPermission` says that it is a guard, and
 | --- | --- |
 | Celery | A trace for every task. It continues the trace of the request that sent it |
 | Tasks of Django | A trace for every task. Django has no place for what a trace needs, so one that runs in another process does not continue the trace of the request |
-| `BackgroundTasks`, `asyncio.create_task`, threads and executors | A step in the request that started them, also after the answer was sent |
+| `BackgroundTasks`, `asyncio.create_task`, threads and executors | A step in the request that started them, also when it starts up to 5 seconds after the answer was sent |
 | Messages of a WebSocket, in FastAPI, Channels, Flask-Sock and Flask-SocketIO | A trace for every message that arrives |
 
 A Celery worker of a Django project needs nothing. Any other worker starts the SDK itself, before it makes its app:
@@ -151,7 +151,7 @@ except PaymentError as error:
 
 When the input is wrong, the step says which fields and which rules they broke, such as `body.items.*.amount: greater_than`. What the caller sent never leaves the app.
 
-An exception that ends your app is sent, with the last logs and steps, and so is one that keeps it from starting. Your app ends the way it does without the SDK.
+An exception that ends your app is sent, with the last logs and steps, and so is one that keeps it from starting. Your app ends the way it does without the SDK. So is one that ends a thread, or a task of asyncio that nobody waits for, although your app goes on then.
 
 ## Logs
 

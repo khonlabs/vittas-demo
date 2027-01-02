@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using GreenDonut;
@@ -171,12 +172,16 @@ public sealed class GraphQLTests
         Assert.EndsWith("It was missing", seen.Root.Status.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Each_event_of_a_subscription_is_a_job_and_the_open_request_is_not_slow()
+    [Theory]
+    [InlineData("text/event-stream")]
+    [InlineData("application/jsonl")]
+    public async Task Each_event_of_a_subscription_is_a_job_and_the_open_request_is_not_slow(string type)
     {
         await using var app = await Run();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = JsonContent.Create(new { query = "subscription Watch { onTick }" }) };
-        request.Headers.Accept.ParseAdd("text/event-stream");
+        request.Headers.Accept.ParseAdd(type);
+        var traceId = ActivityTraceId.CreateRandom().ToString();
+        request.Headers.Add("traceparent", $"00-{traceId}-{ActivitySpanId.CreateRandom()}-01");
         using var answer = await app.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         using var reader = new StreamReader(await answer.Content.ReadAsStreamAsync());
         await Ask(app, "mutation { tick(id: 7) }");
@@ -184,7 +189,9 @@ public sealed class GraphQLTests
         var told = new List<string>();
         while (told.Count < 2)
         {
-            if (await reader.ReadLineAsync() is ['d', 'a', 't', 'a', ':', _, ..] line)
+            var line = await reader.ReadLineAsync();
+            Assert.NotNull(line);
+            if (line.Contains("onTick", StringComparison.Ordinal))
             {
                 told.Add(line);
             }
@@ -192,9 +199,16 @@ public sealed class GraphQLTests
         Assert.Contains("""{"onTick":7}""", told[0], StringComparison.Ordinal);
 
         // The answer is still open here
-        await Measured.Until(() => Measured.Vittas.Spans.FirstOrDefault(span => span.Name == "subscription Watch" && span.Layer() == "request"));
         var broken = await Measured.Until(() => Measured.Vittas.Spans.FirstOrDefault(span => span.Name == "subscription Watch" && span.Layer() == "job" && span.Failed()));
         Assert.Equal("bad luck", broken.Status.Message);
         Assert.Contains(Measured.Vittas.Spans, span => span.Name == "subscription Watch" && span.Layer() == "job" && !span.Failed());
+
+        await Task.Delay(300);
+        answer.Dispose();
+        var seen = await Measured.Trace(traceId);
+        var tookMs = (seen.Root.EndTimeUnixNano - seen.Root.StartTimeUnixNano) / 1e6;
+        Assert.Equal("subscription Watch", seen.Root.Name);
+        Assert.False(seen.Root.Failed());
+        Assert.InRange((double)seen.Root.Get("fw.answered_ms")!, 0, tookMs - 300);
     }
 }

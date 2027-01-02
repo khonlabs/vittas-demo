@@ -144,7 +144,7 @@ The numbers count pairs of errors. Precision is the share of pairs we grouped th
 - A shared HTTP client outside a shared folder merges two destinations that fail in the same way
 - Two databases of one service whose pools are both full become one group, because `pg` doesn't name the database
 - Two mistakes of the language itself in one function, when its message doesn't say what was missing, as for a nil pointer in Go and a null reference in .NET
-- Minified code has lost its function names. The SDK for Next.js [reads the source maps](adapters.md#nextjs) itself. For other bundlers we suggest running the app with `node --enable-source-maps`
+- Minified code has lost its function names. The SDK for JavaScript [finds them with the source maps](adapters.md#errors-of-a-built-app), so only a build without maps makes new groups with every deploy
 - Bun leaves functions that end with `return other()` out of the stack, so the place moves to the caller, or the route is used
 - Stacks of languages other than JavaScript, Go, Python, Java, PHP and .NET are not read, so the type, message and route are used
 - An error of Go has no stack of its own, so its place is the function that returned it. Two causes that pass through the same function differ only by their message, and one cause that two handlers hand over is two groups

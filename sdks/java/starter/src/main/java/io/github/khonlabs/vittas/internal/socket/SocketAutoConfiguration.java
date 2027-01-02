@@ -1,5 +1,6 @@
 package io.github.khonlabs.vittas.internal.socket;
 
+import io.github.khonlabs.vittas.internal.core.OpenConnections;
 import io.github.khonlabs.vittas.internal.spring.WhenMeasured;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -15,6 +16,7 @@ class SocketAutoConfiguration {
 
   @Bean(autowireCandidate = false)
   static SocketSteps vittasSockets() {
+    OpenConnections.watchThoseOf(WatchedHandler::isIn);
     return new SocketSteps();
   }
 }

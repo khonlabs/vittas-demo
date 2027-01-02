@@ -143,8 +143,13 @@ export class RequestTrace implements Timed {
     this.#endSpan({ status: 500, error: isRecorded ? undefined : this.reportOf(error) })
   }
 
-  endWith(response: Response) {
+  /** Returns what to send */
+  endWith(response: Response): Response {
+    const request = this.#request
+    const { status } = response
+    const sent = request && safely(() => this.#span.send(request, response, { status }))
     safely(() => this.#endAnswered(response))
+    return sent ?? response
   }
 
   #endAnswered(response: Response) {

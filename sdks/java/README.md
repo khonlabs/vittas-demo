@@ -188,6 +188,7 @@ An app without OpenTelemetry can use its API, such as `GlobalOpenTelemetry.getTr
 - What a `@MessageExceptionHandler` makes of an exception. The message counts as failed, also when the handler answered it. A STOMP message whose body cannot be read has no trace
 - The time to read further rows of a large result after the query answered
 - Everything after the first result of a GraphQL subscription
+- How long a WebSocket of GraphQL, of SockJS or of `@ServerEndpoint` stays open. Its request ends when the connection is accepted
 - A native image. It is not supported
 
 ## When Vittas does not answer

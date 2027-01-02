@@ -111,6 +111,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0066 A fair part of the receiver's memory for every project](decisions/0066-a-fair-part-of-the-memory-for-every-project.md)
 - [0062 Old days make room when the disk gets full](decisions/0062-old-days-make-room-on-a-full-disk.md)
 - [0069 No journal on disk in the receiver](decisions/0069-no-journal-in-the-receiver.md)
+- [0070 Note on Bun how an answer is made](decisions/0070-note-on-bun-how-an-answer-is-made.md)
 
 ## History and sources
 

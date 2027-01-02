@@ -22,6 +22,8 @@ final class Names
 
     public const UNCAUGHT = 'fw.uncaught';
 
+    public const ANSWERED = 'fw.answered_ms';
+
     public const ERROR_TYPE = 'error.type';
 
     public const EXCEPTION_TYPE = 'exception.type';

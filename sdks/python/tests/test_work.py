@@ -3,6 +3,7 @@
 import asyncio
 import contextvars
 import functools
+import logging
 import threading
 import time
 from collections.abc import Iterator
@@ -11,8 +12,10 @@ from typing import Any
 
 import pytest
 from collector import Collector, Span
+from opentelemetry.trace import get_tracer
 
-from vittas import flush, job, start, trace
+from vittas import flush, headers, job, start, trace
+from vittas._core import entry
 
 person: contextvars.ContextVar[str] = contextvars.ContextVar("person", default="nobody")
 
@@ -114,3 +117,79 @@ def test_work_that_goes_on_after_the_job_is_still_shown_in_it(collector: Collect
     thread.join()
     trace = only(collector)
     assert trace.step("slow").ended_at > trace.ended_at
+
+
+def test_work_that_begins_long_after_its_job_belongs_to_nothing(
+    collector: Collector, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(entry, "_MAX_LEFTOVER_NS", 200_000_000)
+    log = logging.getLogger("shop.reports")
+    carried: list[dict[str, str]] = []
+
+    def report() -> None:
+        log.warning("reporting")
+        carried.append(headers())
+        slow()
+        get_tracer("library").start_span("library").end()
+
+    def poll() -> None:
+        for pause in (0, 0.3):
+            time.sleep(pause)
+            report()
+
+    clear(collector)
+    with job("work"):
+        thread = threading.Thread(target=poll)
+        thread.start()
+    thread.join()
+    flush()
+
+    (work, library) = sorted(collector.traces(), key=lambda found: found.name != "work")
+    assert [step.name for step in work.children] == ["slow", "library"]
+    assert (library.name, library.children) == ("library", [])
+    assert [line.trace for line in collector.lines if line.message == "reporting"] == [work.trace, ""]
+    assert ["traceparent" in each for each in carried] == [True, False]
+
+
+def test_a_task_that_polls_leaves_its_job_even_though_each_round_is_a_new_step(
+    collector: Collector, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(entry, "_MAX_LEFTOVER_NS", 200_000_000)
+
+    @trace
+    async def poll(rounds: int, over: asyncio.Event) -> None:
+        await asyncio.sleep(0.05)
+        if rounds > 0:
+            asyncio.create_task(poll(rounds - 1, over))  # noqa: RUF006
+        else:
+            over.set()
+
+    async def work() -> None:
+        over = asyncio.Event()
+        with job("work"):
+            asyncio.create_task(poll(12, over))  # noqa: RUF006
+        await over.wait()
+
+    clear(collector)
+    asyncio.run(work())
+    assert 1 < sum(step.name == "poll" for step in only(collector).walk()) < 9
+
+
+def test_a_step_that_began_in_time_is_followed_for_longer_but_not_forever(
+    collector: Collector, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(entry, "_MAX_LEFTOVER_NS", 50_000_000)
+    monkeypatch.setattr(entry, "_MAX_LONG_WORK_NS", 400_000_000)
+
+    @trace
+    def bring_in() -> None:
+        for pause in (0.1, 0.1, 0.4):
+            time.sleep(pause)
+            slow()
+
+    clear(collector)
+    with job("work"):
+        thread = threading.Thread(target=bring_in)
+        thread.start()
+    thread.join()
+    assert [step.name for step in only(collector).step("bring_in").children] == ["slow", "slow"]

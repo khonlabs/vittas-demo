@@ -167,9 +167,8 @@ public sealed class SendingTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task No_request_is_larger_than_Vittas_takes()
+    public async Task Long_lines_go_in_several_bodies_of_at_most_4_MB_and_all_arrive()
     {
-        var sizes = new ConcurrentQueue<long>();
         var pipeline = Start(vittas.Address);
         foreach (var number in Enumerable.Range(0, 400))
         {
@@ -183,7 +182,7 @@ public sealed class SendingTests : IAsyncLifetime
             using var plain = new System.IO.Compression.GZipStream(new MemoryStream(body), System.IO.Compression.CompressionMode.Decompress);
             var all = new MemoryStream();
             plain.CopyTo(all);
-            Assert.InRange(all.Length, 1, 16 * 1024 * 1024);
+            Assert.InRange(all.Length, 1, 4 * 1024 * 1024);
         }
     }
 
@@ -205,6 +204,29 @@ public sealed class SendingTests : IAsyncLifetime
         var arrived = Arrived;
         Assert.Equal(arrived.Order().Distinct(), arrived);
         Assert.Equal(Enumerable.Range(0, 2_000), arrived[..2_000]);
+    }
+
+    [Fact]
+    public void The_end_of_a_long_outage_says_how_much_was_lost()
+    {
+        var told = new List<string>();
+        var connection = new Connection("http://vittas", told.Add);
+        for (var time = 0; time < 3; time++)
+        {
+            connection.Answered(Signal.Traces, 0);
+            connection.HasDropped(0);
+        }
+        connection.HasDropped(1_200);
+        connection.HasDropped(34);
+        connection.Answered(Signal.Traces, 200);
+
+        Assert.Equal(
+            [
+                "More data is waiting for http://vittas than the app should keep in memory, so new data is dropped for now",
+                "Sending data works again, and 1,234 steps, lines or numbers are lost",
+            ],
+            told[1..]
+        );
     }
 
     [Fact]
@@ -233,9 +255,23 @@ public sealed class SendingTests : IAsyncLifetime
         connection.Answered(Signal.Metrics, 200);
         Assert.Equal(4, told.Count);
 
-        Assert.False(connection.Answered(Signal.Logs, 400));
+        // Each of them is about one batch, and the next one can be fine
+        foreach (var signal in new[] { Signal.Logs, Signal.Traces, Signal.Logs })
+        {
+            Assert.False(connection.Answered(signal, 413));
+            Assert.False(connection.IsAway(signal));
+            connection.Answered(signal, 200);
+        }
+        Assert.Equal(["http://vittas answered HTTP 413 instead of accepting logs"], told[4..]);
+        Assert.False(connection.Answered(Signal.Traces, 500));
+        Assert.Equal("http://vittas answered HTTP 500 instead of accepting traces", told[5]);
+
+        foreach (var signal in new[] { Signal.Logs, Signal.Traces, Signal.Logs, Signal.Traces, Signal.Logs, Signal.Traces })
+        {
+            Assert.True(connection.Answered(signal, 404));
+        }
         connection.Answered(Signal.Traces, 200);
         connection.Answered(Signal.Logs, 200);
-        Assert.Equal(["http://vittas answered HTTP 400 instead of accepting logs", "Sending data works again"], told[4..]);
+        Assert.Equal(["http://vittas answered HTTP 404 instead of accepting logs", "Sending data works again"], told[6..]);
     }
 }

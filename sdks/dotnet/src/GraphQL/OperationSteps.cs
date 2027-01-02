@@ -31,7 +31,8 @@ internal static partial class OperationSteps
                 {
                     return Scope.None;
                 }
-                if (Place.Step.Entry is { } entry)
+                // On a WebSocket, each operation is a job of its own
+                if (Place.Step.Entry is { IsDecided: false } entry)
                 {
                     if (entry.Root.Layer == Layer.Request)
                     {
@@ -44,13 +45,6 @@ internal static partial class OperationSteps
             },
             Scope.None
         );
-
-    /// <summary>The answer stays open for as long as someone listens, so the request is over when it begins.</summary>
-    public static IDisposable Subscribe(object subscription)
-    {
-        Safely.Run(() => Place.Step.Entry?.StayOpen());
-        return Scope.None;
-    }
 
     public static IDisposable Receive(object request) =>
         Safely.Get(() => Sdk.Running != null && OperationIn(request) is { } operation ? StartJob(operation, null) : Scope.None, Scope.None);

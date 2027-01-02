@@ -7,6 +7,7 @@ from opentelemetry.context import Context, create_key
 
 from .context import attach, get_current
 from .entry import Event
+from .open_ended import SWITCHING_PROTOCOLS
 from .request import HTTPRequest, Incoming, size_in, split_host, start_request
 from .safely import safely
 from .step import Step, StepOptions, current_step, go_back, measure, measure_turns
@@ -74,7 +75,7 @@ class Exchange:
         self._is_inside = False
         # What the server sends by itself
         self._file: object = None
-        # When the request opened a WebSocket
+        # When the request opened a WebSocket, which goes on until the app returns
         self.conversation: Any = None
 
     @property
@@ -125,7 +126,7 @@ class Exchange:
             self._start(status, headers)
 
             def write_and_count(data: bytes) -> Any:
-                self._size += len(data)
+                self._send(data)
                 return write(data)
 
             return write_and_count
@@ -138,13 +139,16 @@ class Exchange:
         finally:
             if self.conversation is not None:
                 self.conversation.end()
+                self._end()
             # The next request comes in the same thread
             request.leave()
         return self._follow(environ, answer) or answer
 
     @safely
     def _start(self, status: str, headers: list[tuple[str, str]]) -> None:
-        self._status, self._headers = int(status.split(" ", 1)[0]), headers
+        # The server keeps both until the first part of the body comes. After a WebSocket, nobody gets them.
+        if self.conversation is None:
+            self._status, self._headers = int(status.split(" ", 1)[0]), headers
 
     @safely
     def _watch_files(self, environ: Environ) -> None:
@@ -164,7 +168,8 @@ class Exchange:
     def _follow(self, environ: Environ, answer: Iterable[bytes]) -> Iterable[bytes] | None:
         if isinstance(answer, list | tuple):
             # Servers ask how many parts it has, so it has to stay what it is
-            self._size += sum(map(len, answer))
+            for part in answer:
+                self._send(part)
             self._end()
             return None
         file = environ.get("wsgi.file_wrapper")
@@ -174,13 +179,16 @@ class Exchange:
             return None
         return _Answer(self, answer)
 
+    def _header(self, wanted: str) -> str | None:
+        return next((value for name, value in self._headers if name.lower() == wanted), None)
+
     def _length(self) -> int | None:
         """What the app says about the answer."""
-        lengths = (size_in(value) for name, value in self._headers if name.lower() == "content-length")
-        return next(lengths, None)
+        return size_in(self._header("content-length"))
 
     @safely
-    def _count(self, part: bytes) -> None:
+    def _send(self, part: bytes) -> None:
+        self._request.send_part(len(part))
         self._size += len(part)
         # An app that asks itself, as with the test client, often only looks at the status and never comes back
         if self._is_inside and self._size == self._length():
@@ -201,7 +209,9 @@ class Exchange:
         """Nothing in the app has made an answer from this. When the answer has already started, its status says that
         all is well, but the caller gets half of it."""
         step = self._request.step
-        if step.entry is not None and not step.has_ended:
+        if self.conversation is not None:
+            self.conversation.end(error)
+        elif step.entry is not None and not step.has_ended:
             step.entry.hidden = step.failure_of(error)
             if not self._size:
                 self._status = self.status_of(error)
@@ -215,15 +225,17 @@ class Exchange:
         if self._raised is not None and (300 <= status < 400 or status == 204 or (self._is_answer and status < 400)):
             # Such as one that says who has to sign in first, or that there is nothing to change
             self._raised.is_expected = True
-        request.end(status, self.route(), self._size)
+        request.content_type = self._header("content-type")
+        request.end(status, self.route(), None if status == SWITCHING_PROTOCOLS else self._size)
         self._environ, self._body = {}, None
         self.let_go()
 
     @safely
     def switch_protocols(self) -> None:
-        """The caller and the app go on with a WebSocket, which can take hours."""
-        self._status, self._size = 101, 0
-        self._end()
+        """The caller and the app go on with a WebSocket, which can take hours. What the app does then belongs to its
+        messages, and the request ends with the connection."""
+        self._status = SWITCHING_PROTOCOLS
+        self._request.send_headers()
         go_back(self._request.outer, self._request.context)
 
 
@@ -256,7 +268,7 @@ class _Answer:
             raise
         finally:
             attach(outer)
-        exchange._count(part)
+        exchange._send(part)
         return part
 
     def __del__(self) -> None:

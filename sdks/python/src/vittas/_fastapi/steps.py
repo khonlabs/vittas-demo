@@ -15,7 +15,7 @@ from fastapi.dependencies import utils
 from fastapi.exceptions import RequestValidationError
 from fastapi.security.base import SecurityBase
 from starlette.applications import Starlette
-from starlette.background import BackgroundTask
+from starlette.background import BackgroundTask, BackgroundTasks
 from starlette.exceptions import WebSocketException
 from starlette.requests import ClientDisconnect
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -39,6 +39,7 @@ _PARAMETERS = StepOptions("check parameters", "pipe", "Pydantic model")
 _WRITE = StepOptions("write response", "request", "JSONResponse", is_lazy=True)
 _ENCODE = StepOptions("write response", "request", "jsonable_encoder", is_lazy=True)
 _VIEW = StepOptions("render view", "request", "Jinja2Templates", is_lazy=True)
+_BACKGROUND = StepOptions("background tasks", "provider", "BackgroundTasks", is_lazy=True)
 # A caller who leaves before all of the body arrived is no mistake of the app
 _LEFT = (ClientDisconnect,)
 _BODY = StepOptions("parse body", "pipe", "request.body()", is_lazy=True, expected=_LEFT)
@@ -209,6 +210,17 @@ def _measure_background(original: Any) -> Any:
     return __call__
 
 
+def _measure_all_background(original: Any) -> Any:
+    """They run one after the other. The step around them keeps the later ones in the request, however long the first
+    ones take."""
+
+    async def __call__(self: BackgroundTasks) -> None:  # noqa: N807
+        with measure(_BACKGROUND if len(self.tasks) > 1 else None):
+            await original(self)
+
+    return __call__
+
+
 def _measure_threads(original: Any) -> Any:
     """Functions without `async` run in threads. There are only 40, so a slow one lets all others wait."""
 
@@ -266,6 +278,10 @@ def measure_steps() -> None:
 
         patch(Jinja2Templates, "TemplateResponse", _measure_with(_VIEW))
     patch(BackgroundTask, "__call__", _measure_background)
+    # Newer versions of FastAPI run them without the function of Starlette
+    for kind in (BackgroundTasks, fastapi.BackgroundTasks):
+        if "__call__" in vars(kind):
+            patch(kind, "__call__", _measure_all_background)
     patch(anyio.to_thread, "run_sync", _measure_threads)
     patch(fastapi.routing, "_extract_endpoint_context", _see_through)
 

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { type Context, ROOT_CONTEXT } from '@opentelemetry/api'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
+import { isLongOver, leaveEntry } from './entry'
 
 type Callable = (...args: never[]) => unknown
 
@@ -11,8 +12,10 @@ type Callable = (...args: never[]) => unknown
 export class Contexts extends AsyncLocalStorageContextManager {
   readonly #current = new AsyncLocalStorage<Context | undefined>()
 
+  /** Everything that asks where it belongs asks here, so what runs long after a request or job is outside of it for steps, logs and metrics alike */
   override active() {
-    return this.#current.getStore() ?? ROOT_CONTEXT
+    const active = this.#current.getStore() ?? ROOT_CONTEXT
+    return isLongOver(active) ? leaveEntry(active) : active
   }
 
   /** Goes into a context and returns the one from before, which has to be entered again in a `finally` */

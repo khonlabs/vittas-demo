@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using KhonLabs.VittasSdk.Send;
 
 namespace KhonLabs.VittasSdk.Core;
@@ -7,6 +8,9 @@ namespace KhonLabs.VittasSdk.Core;
 internal static class Uncaught
 {
     private static int isWatching;
+
+    /// <summary>The host can throw an exception again that it told about, and then that ends the process.</summary>
+    private static readonly ConditionalWeakTable<Exception, string> ToldByHost = [];
 
     /// <summary>The process ends as it does without the SDK, after the exception was sent.</summary>
     public static void Watch()
@@ -21,7 +25,10 @@ internal static class Uncaught
             {
                 if (ended.ExceptionObject is Exception thrown)
                 {
-                    Record("App process", thrown);
+                    if (!IsToldByHost(thrown))
+                    {
+                        Record("App process", thrown);
+                    }
                     Sdk.Flush();
                 }
             });
@@ -36,6 +43,22 @@ internal static class Uncaught
                 }
             });
     }
+
+    /// <summary>
+    /// The host stops the app, or goes on without the part that failed. The app sees neither, and it can catch what the
+    /// host throws at the end.
+    /// </summary>
+    public static void RecordOfHost(string name, Exception thrown)
+    {
+        if (ToldByHost.TryAdd(thrown, name))
+        {
+            Record(name, thrown);
+        }
+    }
+
+    private static bool IsToldByHost(Exception thrown) =>
+        ToldByHost.TryGetValue(thrown, out _)
+        || thrown is AggregateException several && several.InnerExceptions.All(IsToldByHost);
 
     /// <summary>Goes under the request or job of the running code, if there is one.</summary>
     public static void Record(string name, Exception thrown) =>

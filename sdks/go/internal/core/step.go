@@ -116,6 +116,21 @@ func (s *Step) begin(ctx context.Context) {
 	s.span = s.start(ctx)
 }
 
+func (s *Step) isLongOver() bool { return s != nil && s.entry.isLongOver(s.isRunning) }
+
+// Says whether this step is not over, or one around it is not
+func (s *Step) isRunning() bool {
+	for step := s; step != nil; step = step.around {
+		step.mutex.Lock()
+		ended := step.ended
+		step.mutex.Unlock()
+		if !ended {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Step) within(ctx context.Context) context.Context {
 	if s == nil {
 		return ctx

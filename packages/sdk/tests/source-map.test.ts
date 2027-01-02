@@ -1,6 +1,16 @@
 import { expect, test } from 'bun:test'
 import { SourceMap } from 'node:module'
-import { findOriginals } from '../src/source-map'
+import { findOriginals, type Position } from '../src/source-map'
+
+/** All at once, without the pauses */
+function find(mappings: string, positions: Position[]) {
+  const bytes = Buffer.from(mappings)
+  const slices = findOriginals(bytes, [0, bytes.length], positions)
+  for (;;) {
+    const { done, value } = slices.next()
+    if (done) return value
+  }
+}
 
 /** A real build of a file, with several lines and names */
 async function build(minify: boolean) {
@@ -22,7 +32,7 @@ test.each([true, false])('finds the same places as Node.js, with minify %p', asy
     Array.from({ length: Math.ceil(text.length / 7) }, (_, step) => ({ line, column: step * 7 })),
   )
   expect(positions.length).toBeGreaterThan(200)
-  const found = findOriginals(map.mappings, positions.toReversed()).toReversed()
+  const found = find(map.mappings, positions.toReversed()).toReversed()
   const expected = positions.map(({ line, column }) => {
     const entry = known.findEntry(line, column)
     // Node.js goes back to a line before when this one has nothing
@@ -39,5 +49,5 @@ test.each([true, false])('finds the same places as Node.js, with minify %p', asy
 test('mappings that are cut off or empty find nothing, and still end', () => {
   const positions = [{ line: 5, column: 0 }]
   for (const mappings of ['', ';;', 'AAgggggggggggg', '\u{1F600},!!'])
-    expect(findOriginals(mappings, positions)).toEqual([undefined])
+    expect(find(mappings, positions)).toEqual([undefined])
 })

@@ -1,15 +1,15 @@
-import { availableParallelism } from 'node:os'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { RUNTIME_METRICS, type RuntimeMetric } from '@vittas/semantics'
 import { measureGarbageCollection } from './garbage-collection'
 import { gauge } from './metrics'
 import { measurePools } from './pools'
+import { usableProcessors } from './processors'
 
 /** How often the event loop is asked whether it is on time. The measured delay includes this. */
 const RESOLUTION_MS = 20
 const NANOS_PER_MS = 1e6
 
-/** The share of all processors that this process used since the last time it was asked */
+/** The share of the processors that this process may use, since the last time it was asked. 1 means that it is short of them. */
 function cpuMeter() {
   let used = process.cpuUsage()
   let at = performance.now()
@@ -18,7 +18,7 @@ function cpuMeter() {
     const elapsedMs = performance.now() - at
     used = process.cpuUsage()
     at = performance.now()
-    return (user + system) / 1000 / elapsedMs / availableParallelism()
+    return Math.min((user + system) / 1000 / elapsedMs / usableProcessors(), 1)
   }
 }
 

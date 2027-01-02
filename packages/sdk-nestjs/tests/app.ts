@@ -101,6 +101,20 @@ class OrdersService {
   }
 }
 
+/** Starts with the first request that needs it, and goes on for as long as the app runs */
+@Injectable()
+class RatesService {
+  private readonly logger = new Logger('RatesService')
+
+  constructor(@Inject(BankClient) private readonly bank: BankClient) {}
+
+  async refresh() {
+    await this.bank.charge(1)
+    this.logger.warn('The rates are new')
+    setTimeout(() => void this.refresh(), 500)
+  }
+}
+
 @Injectable({ scope: Scope.REQUEST })
 class CartService {
   constructor(@Inject('SESSION') private readonly session: { items: number }) {}
@@ -193,7 +207,16 @@ function requestId(_: unknown, __: unknown, next: () => void) {
 class OrdersController {
   private readonly laterStarted = Promise.withResolvers<void>()
 
-  constructor(@Inject(OrdersService) private readonly orders: OrdersService) {}
+  constructor(
+    @Inject(OrdersService) private readonly orders: OrdersService,
+    @Inject(RatesService) private readonly rates: RatesService,
+  ) {}
+
+  @Get('rates/live')
+  liveRates() {
+    void this.rates.refresh()
+    return { isLive: true }
+  }
 
   @Get(':id')
   find(@Param('id', ParseIntPipe) id: number) {
@@ -271,6 +294,7 @@ class CartController {
     BankClient,
     AuditLogger,
     OrdersService,
+    RatesService,
     CartService,
     { provide: 'SESSION', scope: Scope.REQUEST, useFactory: readSession },
     StockService,

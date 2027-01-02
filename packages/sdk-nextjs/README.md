@@ -27,7 +27,7 @@ export const { register, onRequestError } = vittas({
 - Pages, layouts and components of the server as one step, with their queries, requests and services inside
 - Route handlers, API routes, `getServerSideProps`, `getStaticProps`, and `generateMetadata` when it takes 1 ms or longer
 - Server actions, from Next.js 15.1. A call from JavaScript has the name of the function, and a form that is sent without it says `server action`
-- Work in `after()`, under the page or handler that asked for it. An error there is in the log of that request, which itself went well
+- Work in `after()`, under the page or handler that asked for it. An error there fails that step, and not the request, which itself went well
 - A page that is made again after its caller got an older one. When that fails, the error is one of its own, because the request went well
 
 `redirect()`, `notFound()` and the like are not errors. An error in a part of a page that is streamed later fails the request, although the answer has status 200.

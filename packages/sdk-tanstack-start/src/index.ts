@@ -6,6 +6,7 @@ import {
   gauge,
   getRuntime,
   histogram,
+  noteAnswers,
   offer,
   safely,
   start,
@@ -39,8 +40,8 @@ const isResponse = (value: unknown): value is Response => value instanceof Respo
 
 function endWithAnswer<T>(request: RequestTrace, answer: T): T {
   const answered = (value: unknown) => {
-    if (isResponse(value)) request.endWith(value)
-    else request.end(undefined)
+    if (isResponse(value)) return request.endWith(value)
+    request.end(undefined)
     return value
   }
   if (!(answer instanceof Promise)) return answered(answer) as T
@@ -94,6 +95,7 @@ export function vittas<E extends ServerEntry>(entry: E, options?: VittasOptions)
   startAlone('tanstack-start', options, rules)
   // An app that sends no traces is left as it was
   if (!getRuntime()) return entry
+  safely(noteAnswers)
   // An app can set up its own OpenTelemetry right after this, and that one comes first
   setImmediate(offer)
   safely(traceStartContext)

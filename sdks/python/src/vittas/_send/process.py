@@ -3,6 +3,7 @@
 import asyncio
 import contextvars
 import gc
+import math
 import os
 import sys
 import threading
@@ -14,6 +15,9 @@ from pathlib import Path
 from .metrics import gauge, histogram
 
 _STATM = Path("/proc/self/statm")
+# Where Linux says how much of the processors a container may use
+_GROUP = Path("/proc/self/cgroup")
+_GROUPS = Path("/sys/fs/cgroup")
 # How often the event loop is asked whether it is on time
 _LOOP_INTERVAL = 0.02
 _NOWHERE = contextvars.Context()
@@ -31,15 +35,33 @@ def _resident_memory() -> float:
     return most if sys.platform == "darwin" else most * 1024
 
 
+def _limit_of_container() -> float:
+    """In whole processors, because Node.js counts them like this too."""
+    try:
+        group = _GROUP.read_text().removeprefix("0::/").strip()
+        quota, period = (_GROUPS / group / "cpu.max").read_text().split()
+        return int(quota) // int(period)
+    except (OSError, ValueError):
+        # There is none
+        return math.inf
+
+
+def _processors() -> float:
+    """That this process may use, which can be fewer than the machine has."""
+    allowed = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    return max(min(allowed, _limit_of_container()), 1)
+
+
 def _processor_share() -> Callable[[], float]:
-    """The share of all processors that this process used since the last time it was asked."""
+    """How much this process used of what it could have since the last time it was asked, so 1 means that it is short of
+    processors."""
     used, at = time.process_time(), time.monotonic()
 
     def read() -> float:
         nonlocal used, at
         now_used, now = time.process_time(), time.monotonic()
         # A copy of the process starts to count again
-        share = max(now_used - used, 0) / (now - at) / (os.cpu_count() or 1)
+        share = max(now_used - used, 0) / (now - at) / _processors()
         used, at = now_used, now
         return share
 

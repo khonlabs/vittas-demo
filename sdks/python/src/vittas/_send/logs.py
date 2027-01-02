@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TypeVar
 
-from vittas._core.clean import HIDDEN, clean_message, clean_path, hide_secrets, is_secret
+from vittas._core.clean import HIDDEN, MAX_TEXT, clean_message, clean_path, hide_secrets, is_secret
 from vittas._core.failure import Failure
 from vittas._core.imports import when_imported
 from vittas._core.safely import safely
@@ -23,9 +23,11 @@ from .encode import Line
 from .library_lines import clean_text, is_from_library, text_of
 from .quiet import is_unheard
 
-# How deep to look into what was logged, and how many values to take from it. The rest is a payload, not a description.
+# How deep to look into what was logged, and how many letters to take from it. The rest is a payload, not a description.
 _MAX_NESTING = 6
-_MAX_VALUES = 1_000
+_MAX_VALUES_LENGTH = 16_384
+# What a value counts besides its name and text, because a list of numbers can be long too
+_VALUE_LENGTH = 8
 
 # Lines about requests, which are sent as requests already. These also have IP addresses and query strings in them.
 _ACCESS_LOGS = {
@@ -84,21 +86,28 @@ class _Thread(threading.local):
 _thread = _Thread()
 
 
+def _first_part(text: str) -> str:
+    """What a line keeps of a text while it waits. Cleaning cuts it to half of that, because a secret that was cut is no
+    longer found."""
+    return text[: 2 * MAX_TEXT]
+
+
 class _Copy:
     """Takes what an app logged, before the app changes it. That can be any value. Objects are left out, because what
     they say about themselves can be private."""
 
     def __init__(self) -> None:
-        self._left = _MAX_VALUES
+        self._left = _MAX_VALUES_LENGTH
 
     def of(self, value: object, depth: int = 0) -> Any:
-        self._left -= 1
-        if self._left < 0:
-            return None
+        self._left -= _VALUE_LENGTH
         match value:
             case enum.Enum():
                 return self.of(value.value, depth)
-            case bool() | int() | float() | str():
+            case str():
+                self._left -= min(len(value), MAX_TEXT)
+                return _first_part(value)
+            case bool() | int() | float():
                 return value
             case datetime.date() | datetime.time() | datetime.timedelta() | decimal.Decimal() | uuid.UUID():
                 return str(value)
@@ -109,8 +118,10 @@ class _Copy:
                 for key, item in value.items():
                     if self._left <= 0:
                         break
+                    name = str(key)[:MAX_TEXT]
+                    self._left -= len(name)
                     if (copied := self.of(item, depth + 1)) is not None:
-                        inside[str(key)] = copied
+                        inside[name] = copied
                 return inside
             case list() | tuple() | set() | frozenset():
                 items = []
@@ -147,7 +158,7 @@ def _cleaner_of(line: Line) -> Callable[[str], str]:
 @safely
 def _clean(line: Line) -> Line:
     clean = _cleaner_of(line)
-    return line._replace(message=clean(line.message.strip()), values=_cleaned(line.values, clean))
+    return line._replace(message=clean(line.message), values=_cleaned(line.values, clean))
 
 
 def clean_lines(lines: Sequence[Line]) -> list[Line]:
@@ -175,7 +186,7 @@ def _send_line(
     # The step that wrote a line is worth showing, however short it was, and this asks for its ID
     span = current_span()
     place = None if span is None else span.get_span_context()
-    send(Line(logger, int(at * 1e9), severity, name, message, copied, place))
+    send(Line(logger, int(at * 1e9), severity, name, _first_part(message.strip()), copied, place))
 
 
 def _structured(message: object) -> dict[str, Any] | None:

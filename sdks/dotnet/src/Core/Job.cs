@@ -80,14 +80,14 @@ internal static class Job
         failure ??= entry.Hidden ?? entry.Reported;
         if (failure == null)
         {
-            entry.Decide(Outcome.Succeeded);
+            entry.End(Outcome.Succeeded);
             step.End();
         }
         else
         {
             var isStopped = Volatile.Read(ref stopping) > 0 && failure.Thrown is OperationCanceledException;
             step.End(failure);
-            entry.Decide(isStopped ? Outcome.Abandoned : outcome);
+            entry.End(isStopped ? Outcome.Abandoned : outcome);
         }
     }
 }

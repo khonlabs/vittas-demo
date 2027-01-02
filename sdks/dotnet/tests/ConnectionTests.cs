@@ -18,41 +18,6 @@ namespace Tests;
 /// <summary>Everything that is not one short answer to one request.</summary>
 public sealed class ConnectionTests
 {
-    private const string TraceId = "3af7651916cd43dd8448eb211c80319c";
-
-    [Fact]
-    public async Task A_web_socket_is_a_short_request_and_what_comes_later_is_not_part_of_it()
-    {
-        await using var app = await Measured.Run(app =>
-        {
-            app.UseWebSockets();
-            app.Map("/ws", async context =>
-            {
-                using var socket = await context.WebSockets.AcceptWebSocketAsync();
-                var buffer = new byte[100];
-                var got = await socket.ReceiveAsync(buffer, default);
-                await KhonLabs.Vittas.Trace("too late", () => socket.SendAsync(buffer.AsMemory(0, got.Count), WebSocketMessageType.Text, true, default).AsTask());
-                await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, default);
-            });
-        });
-        using var client = new ClientWebSocket();
-        client.Options.SetRequestHeader("traceparent", $"00-{TraceId}-b7ad6b7169203331-01");
-        await client.ConnectAsync(new Uri(app.Client.BaseAddress!.ToString().Replace("http", "ws") + "ws"), default);
-        await Task.Delay(300);
-        // Vittas has it while the socket is still open
-        var seen = await Measured.Trace(TraceId);
-        await client.SendAsync(Encoding.UTF8.GetBytes("hello"), WebSocketMessageType.Text, true, default);
-        var buffer = new byte[100];
-        var echo = await client.ReceiveAsync(buffer, default);
-        await client.CloseAsync(WebSocketCloseStatus.NormalClosure, null, default);
-
-        Assert.Equal("hello", Encoding.UTF8.GetString(buffer, 0, echo.Count));
-        Assert.Equal("GET /ws", seen.Root.Name);
-        Assert.False(seen.Root.Failed());
-        Assert.InRange((seen.Root.EndTimeUnixNano - seen.Root.StartTimeUnixNano) / 1e6, 0, 290);
-        Assert.DoesNotContain(Measured.Vittas.SpansOf(TraceId), span => span.Name == "too late");
-    }
-
     public sealed class Chat : Hub
     {
         public Task<string> Say(string text) => Task.FromResult($"you said {text}");
@@ -106,6 +71,35 @@ public sealed class ConnectionTests
         var broke = await Measured.Until(() => Measured.Vittas.Spans.LastOrDefault(span => span.Name == "ConnectionTests.Chat.Break"));
         Assert.True(broke.Failed());
         Assert.Equal("hub broke", broke.Status.Message);
+    }
+
+    [Theory]
+    [InlineData(Microsoft.AspNetCore.Http.Connections.HttpTransportType.WebSockets)]
+    [InlineData(Microsoft.AspNetCore.Http.Connections.HttpTransportType.ServerSentEvents)]
+    [InlineData(Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling)]
+    public async Task A_hub_that_nobody_says_anything_to_is_no_slow_request(Microsoft.AspNetCore.Http.Connections.HttpTransportType transport)
+    {
+        const int OpenMs = 400;
+        var path = $"/quiet-{transport}";
+        await using var app = await Measured.Run(builder => builder.Services.AddSignalR(), app => app.MapHub<Chat>(path));
+        await using (var hub = new HubConnectionBuilder().WithUrl(new Uri(app.Client.BaseAddress!, path), transport).Build())
+        {
+            await hub.StartAsync();
+            await Task.Delay(OpenMs);
+        }
+        await Measured.Until(() => Measured.Vittas.Spans.FirstOrDefault(span => span.Name == $"GET {path}"));
+
+        // One connection, or several requests that each wait for the next message
+        Assert.All(
+            Measured.Vittas.Spans.Where(span => span.Name == $"GET {path}"),
+            span =>
+            {
+                var tookMs = (span.EndTimeUnixNano - span.StartTimeUnixNano) / 1e6;
+                Assert.False(span.Failed());
+                Assert.InRange((double?)span.Get("fw.answered_ms") ?? tookMs, 0, OpenMs / 2);
+                Assert.Equal(transport != Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling, tookMs > OpenMs);
+            }
+        );
     }
 
     [Fact]

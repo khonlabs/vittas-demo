@@ -1,17 +1,9 @@
-import {
-  type Attributes,
-  type Context,
-  createContextKey,
-  ROOT_CONTEXT,
-  type Span,
-  SpanKind,
-  trace,
-} from '@opentelemetry/api'
-import { getRPCMetadata } from '@opentelemetry/core'
+import { type Attributes, type Context, ROOT_CONTEXT, type Span, SpanKind, trace } from '@opentelemetry/api'
 import { FW, type Layer } from '@vittas/semantics'
-import { CALLER_LEFT, saysCallerLeftIn } from './caller-left'
+import { answerNobody, CALLER_LEFT, saysCallerLeftIn } from './caller-left'
 import { epochOf, now } from './clock'
 import { contexts } from './contexts'
+import { entryOf } from './entry'
 import { recordFailure, statusInJob } from './failure'
 import { aside, getRuntime, type Runtime } from './runtime'
 import { reportMistake, safely } from './safely'
@@ -46,9 +38,6 @@ export const NOTABLE_MS = 1
  * Without an end, the first request that started it would keep every round in memory for as long as the app runs.
  */
 const MAX_DEPTH = 100
-
-/** Work that an ended step has left behind belongs to it for this long */
-const MAX_LEFTOVER_MS = 60_000
 
 /** Enough for calls that are made together and waited for later. A step that runs as long as the app must not remember every call. */
 const MAX_FORGETS = 1_000
@@ -124,7 +113,7 @@ export class Step {
 
   /** The context of what comes next, so the next step is a sibling and not a child */
   get after() {
-    return contextAfter(this, this.#parent)
+    return contextAfter(this, this.#parent, contexts.active())
   }
 
   /** Leaves this step before calling `fn` */
@@ -157,9 +146,10 @@ export class Step {
     // What GraphQL answers is all that its caller gets, also when it comes over a WebSocket and is a job
     const isJob = this.job === this && failsEntry === undefined
     const left = saysCallerLeftIn(this.context, error) ? CALLER_LEFT : undefined
+    if (left) answerNobody(this.context)
     recordFailure(this.span, error, left ?? answeredWith ?? (isJob ? statusInJob(error) : undefined))
-    const entry = failsEntry ? entrySpanIn(this.context) : undefined
-    if (entry) recordFailure(entry, error, left)
+    const entry = failsEntry ? entryOf(this.context) : undefined
+    if (entry) recordFailure(entry.span, error, left)
   }
 
   /** Calls `forget` when this step is over, for a call inside it that nobody has waited for by then. Returns how to cancel that. */
@@ -176,17 +166,21 @@ export class Step {
 
   /** Whether what runs now belongs to another request or job than this step */
   get isElsewhere() {
-    const entry = entrySpanIn(contexts.active())
-    return entry !== undefined && entry !== entrySpanIn(this.context)
+    const entry = entryOf(contexts.active())
+    return entry !== undefined && entry !== entryOf(this.context)
+  }
+
+  get endedAt() {
+    return this.#endedAt
   }
 
   get isOver() {
     return this.#endedAt !== undefined
   }
 
-  /** A timer that this step has started can run for as long as the app does, and at some point it has nothing to do with this step anymore */
-  get isLongOver() {
-    return this.#endedAt !== undefined && now() - this.#endedAt > MAX_LEFTOVER_MS
+  /** Whether this step is not over, or one around it is not */
+  get isRunning(): boolean {
+    return !this.isOver || enclosing(this.#parent)?.isRunning === true
   }
 
   /** Who answered the request is worth knowing, however fast it was */
@@ -231,7 +225,7 @@ export function startStep(options: StepOptions): Step | undefined {
   if (!runtime) return undefined
   const parent = contexts.active()
   const around = enclosing(parent)
-  if (around ? around.depth === MAX_DEPTH || around.isLongOver : !trace.getSpan(parent)) return undefined
+  if (around ? around.depth === MAX_DEPTH : !trace.getSpan(parent)) return undefined
   return safely(() => new Step(options, parent, runtime))
 }
 
@@ -246,18 +240,9 @@ export function startJob({ parent = ROOT_CONTEXT, ...options }: JobOptions): Ste
   return runtime && safely(() => new Step({ ...options, layer: 'job' }, parent, runtime))
 }
 
-const ENTRY = createContextKey('vittas.entry')
-
-/** Lets steps find the span of their request where the metadata of `node:http` is not there */
-export const withEntry = (inside: Context, span: Span) => inside.setValue(ENTRY, span)
-
-/** The request or job that a step belongs to */
-const entrySpanIn = (inside: Context) =>
-  enclosing(inside)?.job?.span ?? (inside.getValue(ENTRY) as Span | undefined) ?? getRPCMetadata(inside)?.span
-
 /** For a request that only a later step can name, such as a GraphQL query. A request with a route keeps the name of its route. */
 export const describeEntry = ({ name, attributes }: { name: string; attributes: Attributes }) =>
-  safely(() => entrySpanIn(contexts.active())?.updateName(name).setAttributes(attributes))
+  safely(() => entryOf(contexts.active())?.span.updateName(name).setAttributes(attributes))
 
 /**
  * For work that fails without a status that says so, such as a message.
@@ -266,7 +251,7 @@ export const describeEntry = ({ name, attributes }: { name: string; attributes: 
 export const failEntry = (error: unknown, answeredWith?: number) =>
   safely(() => {
     const active = contexts.active()
-    for (const span of [trace.getSpan(active), entrySpanIn(active)])
+    for (const span of [trace.getSpan(active), entryOf(active)?.span])
       if (span) recordFailure(span, error, answeredWith)
   })
 

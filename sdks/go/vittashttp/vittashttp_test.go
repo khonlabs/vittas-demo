@@ -229,14 +229,19 @@ func TestErrorsAndPanicsBelongToTheirHandler(t *testing.T) {
 	testkit.Equal(t, strings.Contains(first, "vittashttp_test.newApp.func"), true)
 }
 
-func TestAWebSocketIsMeasuredUntilItIsOpen(t *testing.T) {
+func TestAWebSocketHasTheRouteAndTheStepsOfItsRequest(t *testing.T) {
 	request := get(t, "/socket", "Connection: Upgrade", "Upgrade: websocket").Trace.Entry()
 	testkit.Equal(t, request.Name, "GET /socket")
 	testkit.Equal(t, request.Attributes["http.response.status_code"], "101")
-	testkit.Equal(t, request.End.Sub(request.Start) < 50*time.Millisecond, true)
 }
 
 func TestNothingMeansTheDefaultMux(t *testing.T) {
 	http.HandleFunc("GET /default/{id}", text("default"))
 	testkit.Equal(t, trace(t, vittashttp.Handler(nil), "/default/1").Entry().Name, "GET /default/{id}")
+}
+
+func TestGoStillClosesAWebSocketThatTheAppForgets(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/socket", func(w http.ResponseWriter, _ *http.Request) { testkit.ForgetSocket(w) })
+	testkit.ExpectForgottenSocketToClose(t, vittashttp.Handler(mux), "/socket")
 }

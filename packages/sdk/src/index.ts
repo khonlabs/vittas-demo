@@ -1,4 +1,5 @@
 export { whenAnswered } from './answered'
+export { noteAnswers } from './bun-answers'
 export { now } from './clock'
 export { recordException, recordFailure, statusInJob, stepThatThrew } from './failure'
 export { invalidFields } from './invalid'
@@ -19,7 +20,6 @@ export { counter, gauge, histogram } from './metrics'
 export type { VittasOptions } from './options'
 export { chain, type EndStep, endWhenSettled, failureOf, markNew } from './promises'
 export { type Carrier, receiveContext, sendContext } from './propagation'
-export { originalFrames } from './original-frames'
 export { isAborted } from './outgoing-requests'
 export { describeQueueJob, isLongAgo, linkQueue, traceQueue } from './queues'
 export { quietly } from './quiet'
@@ -34,6 +34,7 @@ export {
   setError,
   setRoute,
   traceMiddleware,
+  watchStream,
 } from './response'
 export { type FrameworkRules, getRuntime, type RequestLayer } from './runtime'
 export { safely } from './safely'
@@ -66,6 +67,7 @@ export {
   traceCall,
   traceFunction,
   wrapFunction,
+  wrapMethod,
 } from './wrap-function'
 export type { LogLevel } from '@vittas/semantics'
 export { warn } from './warn'

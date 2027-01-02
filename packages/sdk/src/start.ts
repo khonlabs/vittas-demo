@@ -1,12 +1,12 @@
 import { clearTimeout, setTimeout } from 'node:timers'
-import { createNoopMeter } from '@opentelemetry/api'
+import { type Attributes, createNoopMeter } from '@opentelemetry/api'
 import { type ISerializer, JsonLogsSerializer, JsonTraceSerializer } from '@opentelemetry/otlp-transformer'
 import type { Resource } from '@opentelemetry/resources'
 import { LoggerProvider, type ReadableLogRecord } from '@opentelemetry/sdk-logs'
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { type ReadableSpan, TracerProvider } from '@opentelemetry/sdk-trace'
 import { type KnownFramework, SDK_VERSION } from '@vittas/semantics'
-import { Batches } from './batches'
+import { Batches, type Packing } from './batches'
 import { traceBunClients } from './bun-clients'
 import { Connection, type SignalName } from './connection'
 import { traceDrivers } from './drivers'
@@ -14,9 +14,11 @@ import { Exemplars, LinkingMeterProvider, LinkingMetricExporter } from './exempl
 import { loadLibraries, traceLibraries } from './libraries'
 import { captureLoggers } from './loggers'
 import { CleaningLogProcessor } from './logs'
+import { traceNodeAnswers } from './node-answers'
 import { traceNodeRequests } from './node-requests'
 import { offerProviders } from './offer'
 import { apiKeyOf, endpointOf, isSent, type VittasOptions } from './options'
+import { learnOrigins, learnOriginsNow, originalStack } from './original-frames'
 import { Outbox } from './outbox'
 import { linkAfterApp, traceOutgoingRequests } from './outgoing-requests'
 import { flushAtEnd } from './process-end'
@@ -37,6 +39,7 @@ const METRICS_INTERVAL_MS = 30_000
 const GAUGE_TIMEOUT_MS = 1_000
 /** How much longer the app may take to exit in order to send the last data */
 const EXIT_TIMEOUT_MS = 2_000
+const STACK = 'exception.stacktrace'
 /** Longer text is a payload that slipped in, not a description of the problem */
 const MAX_VALUE_LENGTH = 16_384
 
@@ -48,18 +51,38 @@ type Outlet = { flush: () => Promise<void>; deliveries: () => Delivery[] }
 const outboxOf = (signal: SignalName, { options, apiKey, connection }: Destination) =>
   new Outbox(signal, targetOf(signal, endpointOf(signal, options), apiKey), connection)
 
+/** An error is sent with its places in the code that the app is written in, which takes a while to look up the first time */
+function packingOf<Item>(
+  serializer: ISerializer<Item[], unknown>,
+  attributesOf: (item: Item) => (Attributes | undefined)[],
+): Packing<Item> {
+  const withStack = (items: Item[]) =>
+    items.flatMap(attributesOf).filter((attributes) => attributes?.[STACK] !== undefined) as Attributes[]
+  const stacksIn = (items: Item[]) => withStack(items).map((attributes) => String(attributes[STACK]))
+  return {
+    prepare: (items) => safely(() => learnOrigins(stacksIn(items))),
+    prepareNow: (items) => safely(() => learnOriginsNow(stacksIn(items))),
+    serialize(items) {
+      for (const attributes of withStack(items))
+        safely(() => (attributes[STACK] = originalStack(String(attributes[STACK]))))
+      return serializer.serializeRequest(items)
+    },
+  }
+}
+
 /** Sends steps or log lines in batches. When Vittas is not answering anyway, nothing waits for it. */
 function batchesOf<Item>(
   signal: SignalName,
   destination: Destination,
   serializer: ISerializer<Item[], unknown>,
+  attributesOf: (item: Item) => (Attributes | undefined)[],
 ) {
   const outbox = outboxOf(signal, destination)
-  const batches = new Batches<Item>(outbox, (items) => serializer.serializeRequest(items))
+  const batches = new Batches<Item>(outbox, packingOf(serializer, attributesOf))
   const outlet: Outlet = {
     async flush() {
       if (outbox.isAway) return
-      batches.post()
+      await batches.postAll()
       await outbox.flush()
     },
     deliveries() {
@@ -72,7 +95,9 @@ function batchesOf<Item>(
 }
 
 function sendTraces(destination: Destination) {
-  const { batches, outlet } = batchesOf<ReadableSpan>('traces', destination, JsonTraceSerializer)
+  const { batches, outlet } = batchesOf<ReadableSpan>('traces', destination, JsonTraceSerializer, (span) =>
+    span.events.map(({ attributes }) => attributes),
+  )
   const processor = new CleaningProcessor(batches)
   const provider = new TracerProvider({
     sampler: recordEverything,
@@ -94,7 +119,12 @@ function sendTraces(destination: Destination) {
 }
 
 function sendLogs(destination: Destination) {
-  const { batches, outlet } = batchesOf<ReadableLogRecord>('logs', destination, JsonLogsSerializer)
+  const { batches, outlet } = batchesOf<ReadableLogRecord>(
+    'logs',
+    destination,
+    JsonLogsSerializer,
+    (record) => [record.attributes as Attributes],
+  )
   const provider = new LoggerProvider({
     resource: destination.resource,
     logRecordLimits: { attributeValueLengthLimit: MAX_VALUE_LENGTH },
@@ -203,6 +233,7 @@ export function startAlone(framework: KnownFramework, options: VittasOptions = {
   const parts = [
     traceLibraries,
     traceNodeRequests,
+    traceNodeAnswers,
     traceOutgoingRequests,
     traceDrivers,
     traceBunClients,

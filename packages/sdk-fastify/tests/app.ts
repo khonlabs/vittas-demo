@@ -126,6 +126,12 @@ app.get('/chat', { websocket: true }, (socket) => {
   )
 })
 
+app.get(
+  '/chat/private',
+  { websocket: true, preValidation: async (_request, reply) => reply.code(401).send('Sign in first') },
+  () => {},
+)
+
 await app.register(async (plugin) => {
   await plugin.register(express)
   plugin.get('/legacy/:id', () => orders.find(500))

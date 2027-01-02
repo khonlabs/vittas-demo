@@ -19,8 +19,10 @@ export type FrameworkRules = {
   isShared?: boolean
   /** Asked when the request is over, for a framework that does not say it with `setRoute` */
   routeOf?(request: IncomingMessage): string | undefined
-  /** The lines of a stack as they are in the code that the app is written in, for a framework that builds it */
-  originalFrames?(frames: string[]): string[]
+  /** Where the framework has built the app, inside the folder of the app. Nothing when it runs without a build. */
+  buildFolder?(): string | undefined
+  /** Gives a line of a stack a path in `node_modules` when the framework has put a library somewhere else */
+  markLibrary?(frame: string): string
   /** Runs work of the SDK where the framework does not take it for work of the app */
   aside?<T>(work: () => T): T
 }

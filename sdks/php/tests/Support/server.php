@@ -16,13 +16,14 @@ if (str_starts_with($path, '/v1/')) {
     if ($path === '/v1/traces') {
         usleep(1_000 * (int) @file_get_contents("{$folder}/delay"));
     }
-    $isGzip = ($_SERVER['HTTP_CONTENT_ENCODING'] ?? '') === 'gzip';
+    $body = ($_SERVER['HTTP_CONTENT_ENCODING'] ?? '') === 'gzip' ? gzdecode($body) : $body;
     // Several processes receive at the same time
     $file = sprintf('%s/%s-%s-%s', $folder, basename($path), hrtime(true), getmypid());
     file_put_contents("{$file}.part", json_encode([
         'key' => $_SERVER['HTTP_X_VITTAS_KEY'] ?? null,
         'status' => $status,
-        'body' => json_decode($isGzip ? gzdecode($body) : $body, true),
+        'size' => strlen($body),
+        'body' => json_decode($body, true),
     ]));
     rename("{$file}.part", "{$file}.json");
     http_response_code($status);

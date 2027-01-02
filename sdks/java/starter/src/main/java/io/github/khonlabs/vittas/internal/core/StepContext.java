@@ -31,12 +31,26 @@ final class StepContext extends LayeredContext {
     if (key == STEP) {
       return step;
     }
-    return key == SpanKey.KEY && Tracing.running().isOffered() ? step.asSpan : null;
+    if (key != SpanKey.KEY || !Tracing.running().isOffered()) {
+      return null;
+    }
+    return step.isLongOver() ? Span.getInvalid() : step.asSpan;
   }
 
-  /** The step that work in a context belongs to, or nothing outside of a request or job. */
+  /**
+   * The step that work in a context belongs to, or nothing outside of a request or job. What one of
+   * these leaves behind belongs to it for a moment only. Everything asks here: steps, lines of the
+   * log, metrics, messages for a queue and spans of the app.
+   */
   static Step stepIn(Context context) {
-    return context.get(STEP);
+    Step step = context.get(STEP);
+    return step == null || step.isLongOver() ? null : step;
+  }
+
+  /** Whether a context is left over from a request or job that has long ended. */
+  static boolean isLeft(Context context) {
+    Step step = context.get(STEP);
+    return step != null && step.isLongOver();
   }
 
   /** OpenTelemetry does not export the key of the current span, so ask which one it reads. */

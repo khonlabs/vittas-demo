@@ -1,8 +1,8 @@
 import type { IncomingMessage } from 'node:http'
-import { currentExchange, endWhenSettled, type Exchange, safely, startStep, traceCall } from '@vittas/sdk'
+import { currentExchange, type Exchange, startStep } from '@vittas/sdk'
 import { manifestReader } from './manifest'
 import { isForAppPage } from './next'
-import { type WorkUnit, type WorkUnits, workUnits } from './work-units'
+import { traceRuns, type WorkUnit, workUnits } from './storages'
 
 type Actions = { node?: Record<string, { exportedName?: string }> }
 
@@ -26,25 +26,8 @@ function startAction(unit: WorkUnit | undefined) {
   return startStep({ name: nameOfAction(current.request), layer: 'handler', native: 'server action' })
 }
 
-/** `next dev` loads `instrumentation.ts` again when it changes */
-const KEY = Symbol.for('vittas.nextjs')
-
-type Storage = WorkUnits & { [KEY]?: true }
-
 /**
  * Next.js has no span for a server action, but it runs each one inside this storage.
  * Without the storage, as in 15.0, what an action does shows right under its request.
  */
-export function traceActions() {
-  const storage: Storage | undefined = workUnits()
-  if (!storage || storage[KEY]) return
-  storage[KEY] = true
-  const run = storage.run.bind(storage) as (unit: WorkUnit | undefined, work: () => unknown) => unknown
-  // Bun leaves the storage by running without a unit
-  storage.run = ((unit: WorkUnit | undefined, work: (...args: unknown[]) => unknown, ...args: unknown[]) => {
-    const call = () => work(...args)
-    const step = safely(() => startAction(unit))
-    if (!step) return run(unit, call)
-    return run(unit, () => traceCall(step, call, (_, result) => endWhenSettled(step, result)))
-  }) as typeof storage.run
-}
+export const traceActions = () => traceRuns(workUnits(), startAction)

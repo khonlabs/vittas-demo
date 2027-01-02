@@ -64,7 +64,11 @@ const crashes: Record<string, () => unknown> = {
     ),
   'is done': () => {},
   'cleans up when it is done': () => {
-    process.on('beforeExit', () => console.log('cleaning up'))
+    process.on('beforeExit', () => {
+      // Bun says that there is nothing left to do once more when it then forgets something that the SDK made
+      if (process.versions.bun) Bun.gc(true)
+      console.log('cleaning up')
+    })
   },
   'goes on when it is done': () => {
     process.once('beforeExit', () => setTimeout(() => console.log('one more thing'), 10))

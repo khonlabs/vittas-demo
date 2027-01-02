@@ -11,6 +11,7 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.util.WebUtils;
 
 /**
@@ -129,8 +130,20 @@ final class Exchange {
     return isCounted ? given : new CountedResponse(given, this);
   }
 
+  /** The server keeps what the app writes until its buffer is full or someone flushes it. */
   void wrote(long size) {
     written += size;
+    if (!measured.hasSentPart() && written > response.getBufferSize()) {
+      measured.sendPart();
+    }
+  }
+
+  void flushes() {
+    if (written > 0) {
+      measured.sendPart();
+    } else {
+      measured.sendHeaders();
+    }
   }
 
   void forgetWritten() {
@@ -219,13 +232,22 @@ final class Exchange {
       endHandler(null);
     }
     boolean isComplete = isAnswered && !(isLeftToServer && written == 0 && !response.isCommitted());
-    boolean isCounted = isComplete && status != HttpServletResponse.SC_SWITCHING_PROTOCOLS;
-    measured.end(
+    boolean isSwitched = status == HttpServletResponse.SC_SWITCHING_PROTOCOLS;
+    HttpRequest.Answer answer =
         new HttpRequest.Answer(
             Safely.get(() -> routeFor(status, routes), route),
             status,
-            isCounted ? written : -1,
-            hasLeft));
+            isComplete && !isSwitched ? written : -1,
+            response.getContentType(),
+            hasLeft);
+    if (isSwitched) {
+      measured.endWithConnection(
+          answer,
+          request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE),
+          request.getHeader("Sec-WebSocket-Key"));
+    } else {
+      measured.end(answer);
+    }
   }
 
   private String routeFor(int status, Routes routes) {

@@ -45,6 +45,7 @@ final class RequestSteps
         private readonly Application $app,
         private readonly Request $request,
         private readonly Entry $entry,
+        private readonly AnswerStart $start,
     ) {}
 
     /** Prepares what is the same for every request. */
@@ -150,7 +151,7 @@ final class RequestSteps
             Parentage::from($request->headers->get('traceparent')),
             $startedAt,
         );
-        self::$running = new self($app, $request, $entry);
+        self::$running = new self($app, $request, $entry, AnswerStart::watch());
     }
 
     private function handled(Request $request, Response $response): void
@@ -182,13 +183,13 @@ final class RequestSteps
         $at = Clock::now();
         // Octane has no other answer than the one of Laravel
         $status = $this->response?->getStatusCode() ?? ((int) http_response_code() ?: 500);
-        // Nobody got an answer when the caller has left
-        $hasLeft = ! $isSent && connection_aborted() === 1;
-        Safely::run(fn () => $this->describe($status, $hasLeft));
+        // Nobody got an answer when the caller has left. One that stays open has no other end
+        $hasLeft = ! $isSent && connection_aborted() === 1 && ! $this->start->isOpen($status);
+        Safely::run(fn () => $this->describe($status, $hasLeft, $at));
         $this->entry->decide($hasLeft ? Outcome::Abandoned : Outcome::of($status), $at);
     }
 
-    private function describe(int $status, bool $hasLeft): void
+    private function describe(int $status, bool $hasLeft, int $at): void
     {
         $method = $this->method();
         $route = $this->entry->isDescribed() ? null : $this->route($method, $status);
@@ -200,6 +201,7 @@ final class RequestSteps
             Names::ROUTE => $route,
             Names::STATUS => $hasLeft ? null : $status,
             Names::RESPONSE_SIZE => $hasLeft ? null : $this->size($method),
+            Names::ANSWERED => $this->start->answeredMs($this->entry->root, $method, $status, $at),
             ...$this->address(),
         ]);
     }

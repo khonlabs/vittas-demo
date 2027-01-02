@@ -86,11 +86,23 @@ public sealed class WorkTests(WorkTests.Fixture fixture) : IClassFixture<WorkTes
         try
         {
             root.End();
-            entry.Decide(Outcome.Succeeded);
-            Assert.NotEqual(Step.None, Step.Start(new StepOptions("soon after", Layer.Provider, "")));
+            entry.End(Outcome.Succeeded);
+            var import = Step.Start(new StepOptions("import", Layer.Provider, ""));
+            Assert.NotEqual(Step.None, import);
 
-            entry.EndedAt -= 61 * Stopwatch.Frequency;
-            Assert.Equal(Step.None, Step.Start(new StepOptions("an hour later", Layer.Provider, "")));
+            entry.EndedAt -= 6 * Stopwatch.Frequency;
+            Assert.Equal(Step.None, Step.Start(new StepOptions("a later round", Layer.Provider, "")));
+            Assert.False(Place.IsInside);
+
+            // What began in time goes on, and so does all that it calls
+            Place.Current = import;
+            var query = Step.Start(new StepOptions("query of the import", Layer.Db, ""));
+            Assert.NotEqual(Step.None, query);
+            query.End();
+            Place.Current = query;
+            Assert.True(Place.IsInside);
+
+            entry.EndedAt -= 595 * Stopwatch.Frequency;
             Assert.False(Place.IsInside);
         }
         finally

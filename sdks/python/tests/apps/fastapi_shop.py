@@ -279,6 +279,12 @@ def make_app(**options: Any) -> FastAPI:
         tasks.add_task(count_stock)
         return {"counting": True}
 
+    @app.get("/count/slowly")
+    def count_slowly(tasks: BackgroundTasks) -> dict[str, bool]:
+        tasks.add_task(time.sleep, 0.1)
+        tasks.add_task(count_stock)
+        return {"counting": True}
+
     @app.post("/form")
     async def read_form(name: Annotated[str, Form()], age: Annotated[int, Form()] = 1) -> dict[str, Any]:
         return {"name": name, "age": age}

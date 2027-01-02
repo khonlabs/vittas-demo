@@ -15,7 +15,6 @@ import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
-import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 
 /** Goes around the handlers that an app registers for the path of a WebSocket. */
 record SocketJobs(WebSocketConfigurer app) implements WebSocketConfigurer {
@@ -47,7 +46,7 @@ record SocketJobs(WebSocketConfigurer app) implements WebSocketConfigurer {
             paths));
   }
 
-  private static final class Traced extends WebSocketHandlerDecorator {
+  private static final class Traced extends WatchedHandler {
 
     private final StepOptions message;
     private final StepOptions opened;

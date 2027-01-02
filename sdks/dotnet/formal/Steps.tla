@@ -21,7 +21,7 @@ VARIABLES
     waiting,    \* Failures that wait for the end of the request, the oldest first
     batch,      \* Failures that the end of the request is deciding, one after the other
     alone,      \* Failures that the thread which ended the step is deciding itself
-    over,       \* It is known how the request ended
+    over,       \* It is known how the request went: it has ended, or is an accepted connection
     sent,       \* The steps in the order in which they were sent
     failed,     \* Only for the properties below: those that failed
     slow        \* Only for the properties below: those that took a moment

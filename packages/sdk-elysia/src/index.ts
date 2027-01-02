@@ -4,6 +4,7 @@ import {
   gauge,
   getRuntime,
   histogram,
+  noteAnswers,
   offer,
   safely,
   start,
@@ -56,6 +57,7 @@ export function vittas(options?: VittasOptions) {
   return <Elysia extends AnyElysia>(elysia: Elysia): Elysia => {
     // Without a key nothing is sent, so the app is left as it was
     if (!getRuntime()) return elysia
+    safely(noteAnswers)
     const app = elysia as unknown as App
     const hooks = hookTracer(app)
 

@@ -8,6 +8,7 @@ import {
   getRuntime,
   histogram,
   nameOf,
+  noteAnswers,
   offer,
   safely,
   start,
@@ -23,6 +24,7 @@ import {
 } from '@vittas/sdk'
 import type { App, Router } from './hono'
 import { currentRequest, RequestTrace } from './request'
+import { traceUpgrades } from './upgrades'
 
 export {
   counter,
@@ -71,21 +73,21 @@ const isResponse = (value: unknown): value is Response =>
   Object.prototype.toString.call(value) === '[object Response]'
 
 /** Bun.serve listens to the Promise in a way of its own, so it gets one that ends the request before it settles */
-function endWithAnswer<T>(request: RequestTrace, answer: T): T {
-  const answered = (value: unknown) => {
-    request.endWith(isResponse(value) ? value : undefined)
-    return value
-  }
+function endWithAnswer<T>(trace: RequestTrace, request: Request, answer: T): T {
+  const answered = (value: unknown) => trace.endWith(request, isResponse(value) ? value : undefined) ?? value
   if (!(answer instanceof Promise)) return answered(answer) as T
-  return chain(answer, answered, (error) => request.end(error)) as T
+  return chain(answer, answered, (error) => trace.end(error)) as T
 }
 
 const traceFetch =
   (fetch: App['fetch']): App['fetch'] =>
   (request, ...rest) => {
     const handle = () => fetch(request, ...rest)
-    const requestTrace = safely(() => new RequestTrace(request))
-    return traceCall(requestTrace, handle, endWithAnswer)
+    const trace = safely(() => {
+      traceUpgrades(rest[0])
+      return new RequestTrace(request)
+    })
+    return traceCall(trace, handle, (_, answer) => endWithAnswer(trace!, request, answer))
   }
 
 /** The router does not know the functions given to `onError` and `notFound`. Hono accepts anything there and only fails when it needs it. */
@@ -133,6 +135,7 @@ export function vittas<A extends HonoApp>(app: A, options?: VittasOptions): A {
   startAlone('hono', options)
   // An app that sends no traces is left as it was
   if (!getRuntime()) return app
+  safely(noteAnswers)
   // An app can set up its own OpenTelemetry right after this, as `app.use(sentry(app))` does, and that one comes first
   setImmediate(offer)
   safely(() => traceApp(app as unknown as App))

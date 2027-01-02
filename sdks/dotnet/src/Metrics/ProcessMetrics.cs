@@ -28,7 +28,7 @@ internal static class ProcessMetrics
         Meters.Watch(
             "process.cpu.utilization",
             "1",
-            "Share of all processors of the machine",
+            "Share of the processors that the app can use",
             new Processor().Next
         );
         Meters.Watch(
@@ -65,7 +65,7 @@ internal static class ProcessMetrics
         private TimeSpan used = Environment.CpuUsage.TotalTime;
         private long since = Stopwatch.GetTimestamp();
 
-        /// <summary>The share since the last time.</summary>
+        /// <summary>The share since the last time. .NET counts the processors that the container may use.</summary>
         public double? Next()
         {
             var (usedNow, now) = (Environment.CpuUsage.TotalTime, Stopwatch.GetTimestamp());

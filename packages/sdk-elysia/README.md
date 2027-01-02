@@ -96,6 +96,21 @@ Vittas compares requests before and after each deploy, so it has to know when th
 
 This works in a container or with `NODE_ENV=production`, so what you change on your own machine is not a deploy. To name a version yourself, set `OTEL_RESOURCE_ATTRIBUTES=service.version=...` with every deploy.
 
+## Errors that show your own code
+
+A bundler puts your code into one file and can give its functions new names, and both change with a deploy. The SDK reads the source maps next to the built files, so an error shows the file, line and function that you wrote, and stays the same issue after the next deploy. The maps never leave your server.
+
+| Build | What turns them on |
+| --- | --- |
+| `esbuild`, `tsup` | `--sourcemap` |
+| webpack | `devtool: 'source-map'` |
+| `bun build` | `--sourcemap=linked`, and `--keep-names` next to `--minify` |
+| `bun build --compile` | `--sourcemap`, and `--keep-names` next to `--minify` |
+
+Put the `.map` files next to the `.js` files on your server. Maps inside the `.js` files and those above 32 MB are not read. Without a bundler everything works as it is.
+
+`node --enable-source-maps` is not needed. With a minified build, leave it out, because it keeps the SDK from finding the names of your classes.
+
 ## When your app crashes
 
 An error that nothing catches is sent before the process ends, with the last logs and steps. Your app still ends the way it does without the SDK.

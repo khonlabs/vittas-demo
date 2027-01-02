@@ -1,5 +1,5 @@
-"""Consumers of Channels. Each message of a WebSocket is a job, and everything that one receives over HTTP is a part of
-the request."""
+"""Consumers of Channels. Each message of a WebSocket is a job next to the request that opened it, and everything that
+one receives over HTTP is a part of the request."""
 
 import functools
 from contextvars import ContextVar
@@ -18,6 +18,7 @@ from vittas._core.step import Step, current_step, measure
 from .options import options_of
 from .route import readable
 
+_REQUESTS = {"http", "websocket"}
 # Most apps do nothing when someone comes or leaves
 _LAZY = {"websocket.connect", "websocket.disconnect"}
 # Those that the request went through so far. One can lead to another, and none of them says which route it chose.
@@ -26,7 +27,7 @@ _routers: ContextVar[tuple[URLRouter, ...]] = ContextVar("vittas-routers", defau
 
 def _measure_router(original: Any) -> Any:
     async def __call__(self: URLRouter, scope: Scope, receive: Receive, send: Send) -> Any:  # noqa: N807
-        if scope.get("type") != "http":
+        if scope.get("type") not in _REQUESTS:
             return await original(self, scope, receive, send)
         outer = _routers.set((*_routers.get(), self))
         try:
@@ -79,15 +80,14 @@ def _noticing_who_left(send: Send) -> Send:
 
 def _measure_call(original: Any) -> Any:
     async def __call__(self: AsyncConsumer, scope: Scope, receive: Receive, send: Send) -> None:  # noqa: N807
-        kind = scope.get("type")
-        if kind == "websocket":
-            await original(self, scope, receive, _noticing_who_left(send))
         # An app around this one can measure its requests as well
-        elif kind == "http" and "vittas" not in scope:
-            exchange = Exchange(scope, receive, send, functools.partial(_route_through, _routers.get()))
-            await exchange.run(functools.partial(original, self))
-        else:
+        if scope.get("type") not in _REQUESTS or "vittas" in scope:
             await original(self, scope, receive, send)
+            return
+        if scope["type"] == "websocket":
+            send = _noticing_who_left(send)
+        exchange = Exchange(scope, receive, send, functools.partial(_route_through, _routers.get()))
+        await exchange.run(functools.partial(original, self))
 
     return __call__
 
@@ -99,7 +99,10 @@ def _work_on(consumer: AsyncConsumer, message: Any) -> job | measure:
     if consumer.scope.get("type") == "http":
         # A long body comes in many messages, and most of them only wait for the last one
         return measure(options_of(name, "handler", "consumer", kind, is_lazy=True))
-    return job(options_of(name, "job", "consumer", kind, is_lazy=message["type"] in _LAZY))
+    # What goes wrong here also ends the connection, and is still one error
+    request = current_step()
+    around = None if request is None else request.entry
+    return job(options_of(name, "job", "consumer", kind, is_lazy=message["type"] in _LAZY), around=around)
 
 
 def _measure_dispatch(kind: type[AsyncConsumer]) -> None:

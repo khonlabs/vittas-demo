@@ -42,11 +42,16 @@ type logLine struct {
 	attributes []attribute.KeyValue
 	// The error that the line is about
 	err error
+	// The logger ends the process as soon as the line is written. After a panic the app can go on.
+	isLast bool
 }
 
 // Sends a line that the app already wrote
 func (l logLine) send(ctx context.Context) {
 	defer safely()
+	if l.isLast {
+		defer Flush()
+	}
 	message, runtime := strings.TrimSpace(l.message), running.Load()
 	if runtime == nil || runtime.loggers == nil || message == "" && l.err == nil {
 		return
@@ -100,15 +105,19 @@ func cleanRecord(record *sdklog.Record) {
 	if body := record.Body(); body.Type() == attribute.STRING {
 		record.SetBody(attribute.StringValue(hide(body.AsString(), clean.MaxMessage)))
 	}
-	for index, value := range attributes {
-		if value.Key == "exception.stacktrace" {
+	cleaned, values := attributes[:0], cleaning{hide: hide, left: maxValuesLength}
+	for _, value := range attributes {
+		switch {
+		case value.Key == "exception.stacktrace":
 			// The rest of it is code, where the end of a message would take everything after it along
-			attributes[index] = value.Key.String(cleanStack(value.Value.AsString(), message))
-			continue
+			cleaned = append(cleaned, value.Key.String(cleanStack(value.Value.AsString(), message)))
+		case strings.HasPrefix(string(value.Key), "exception."):
+			cleaned = append(cleaned, value.Key.String(hide(value.Value.AsString(), maxValueLength)))
+		default:
+			cleaned = values.add(cleaned, value, 0)
 		}
-		attributes[index] = cleaning(hide).value(value, 0)
 	}
-	record.SetAttributes(attributes...)
+	record.SetAttributes(cleaned...)
 }
 
 func cleanStack(stack, message string) string {
@@ -118,11 +127,36 @@ func cleanStack(stack, message string) string {
 	return clean.Secrets(stack, maxValueLength)
 }
 
-// Hides what must not leave the app in a text, and cuts it
-type cleaning func(text string, longest int) string
+const (
+	// For everything together that the app logged next to one message, as in every SDK
+	maxValuesLength = 16_384
+	// What a value counts besides its name and text, because a list of numbers can be long as well
+	valueLength = 8
+)
+
+// Goes through what the app logged next to one message
+type cleaning struct {
+	// Hides what must not leave the app in a text, and cuts it
+	hide func(text string, longest int) string
+	// How many letters there is still room for
+	left int
+}
+
+func (c *cleaning) add(all []attribute.KeyValue, value attribute.KeyValue, depth int) []attribute.KeyValue {
+	if c.left -= len(value.Key) + valueLength; c.left <= 0 {
+		return all
+	}
+	return append(all, c.value(value, depth))
+}
+
+func (c *cleaning) text(text string) string {
+	text = c.hide(text, max(c.left, 0))
+	c.left -= len(text)
+	return text
+}
 
 // Numbers and booleans are never secrets
-func (c cleaning) value(value attribute.KeyValue, depth int) attribute.KeyValue {
+func (c *cleaning) value(value attribute.KeyValue, depth int) attribute.KeyValue {
 	switch value.Value.Type() {
 	case attribute.BOOL, attribute.INT64, attribute.FLOAT64:
 		return value
@@ -132,11 +166,14 @@ func (c cleaning) value(value attribute.KeyValue, depth int) attribute.KeyValue 
 	}
 	switch value.Value.Type() {
 	case attribute.STRING:
-		return value.Key.String(c(value.Value.AsString(), maxValueLength))
+		return value.Key.String(c.text(value.Value.AsString()))
 	case attribute.STRINGSLICE:
-		texts := value.Value.AsStringSlice()
-		for index, text := range texts {
-			texts[index] = c(text, maxValueLength)
+		var texts []string
+		for _, text := range value.Value.AsStringSlice() {
+			if c.left -= valueLength; c.left <= 0 {
+				break
+			}
+			texts = append(texts, c.text(text))
 		}
 		return value.Key.StringSlice(texts)
 	case attribute.MAP:
@@ -145,7 +182,7 @@ func (c cleaning) value(value attribute.KeyValue, depth int) attribute.KeyValue 
 		}
 		var inside []attribute.KeyValue
 		for _, item := range value.Value.AsMap() {
-			inside = append(inside, c.value(item, depth+1))
+			inside = c.add(inside, item, depth+1)
 		}
 		return attribute.KeyValue{Key: value.Key, Value: attribute.MapValue(inside...)}
 	case attribute.SLICE:
@@ -154,6 +191,9 @@ func (c cleaning) value(value attribute.KeyValue, depth int) attribute.KeyValue 
 		}
 		var inside []attribute.Value
 		for _, item := range value.Value.AsSlice() {
+			if c.left -= valueLength; c.left <= 0 {
+				break
+			}
 			inside = append(inside, c.value(attribute.KeyValue{Value: item}, depth+1).Value)
 		}
 		return attribute.KeyValue{Key: value.Key, Value: attribute.SliceValue(inside...)}

@@ -43,6 +43,12 @@ final class CountedResponse extends HttpServletResponseWrapper {
   }
 
   @Override
+  public void flushBuffer() throws IOException {
+    exchange.flushes();
+    super.flushBuffer();
+  }
+
+  @Override
   public void resetBuffer() {
     super.resetBuffer();
     exchange.forgetWritten();
@@ -97,11 +103,13 @@ final class CountedResponse extends HttpServletResponseWrapper {
 
     @Override
     public void flush() throws IOException {
+      exchange.flushes();
       real.flush();
     }
 
     @Override
     public void close() throws IOException {
+      exchange.flushes();
       real.close();
     }
 
@@ -128,6 +136,8 @@ final class CountedResponse extends HttpServletResponseWrapper {
 
     @Override
     public boolean checkError() {
+      // Asking sends what was written
+      exchange.flushes();
       return real.checkError();
     }
 
@@ -182,6 +192,18 @@ final class CountedResponse extends HttpServletResponseWrapper {
         size += sizeOf(text.charAt(index));
       }
       exchange.wrote(size);
+    }
+
+    @Override
+    public void flush() throws IOException {
+      exchange.flushes();
+      super.flush();
+    }
+
+    @Override
+    public void close() throws IOException {
+      exchange.flushes();
+      super.close();
     }
 
     /** How many bytes the server makes of it. A pair of surrogates becomes four. */

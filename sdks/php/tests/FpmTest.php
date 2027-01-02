@@ -7,6 +7,7 @@ namespace Vittas\Laravel\Tests;
 use hollodotme\FastCGI\Client;
 use hollodotme\FastCGI\Requests\GetRequest;
 use hollodotme\FastCGI\SocketConnections\NetworkSocket;
+use PHPUnit\Framework\Attributes\TestWith;
 use Vittas\Laravel\Internal\Metrics\FpmPool;
 use Vittas\Laravel\Tests\Support\App;
 use Vittas\Laravel\Tests\Support\Process;
@@ -42,6 +43,8 @@ final class FpmTest extends AppTestCase
                 'pm = static',
                 'pm.max_children = '.self::PROCESSES,
                 'clear_env = no',
+                // As in both files of settings that PHP comes with. An event stream of Laravel 12.0 breaks without it
+                'php_admin_value[output_buffering] = 4096',
             ]));
             // It wants to know who to run as, and leaves that out when a normal user starts it
             self::$server = new Process(
@@ -110,6 +113,28 @@ final class FpmTest extends AppTestCase
         self::assertSame('bye and goodbye', $answer->getBody());
         self::assertLessThan(0.6, $took);
         self::assertSame('GET /edge/exit', self::receiver()->trace($traceId)->root()->name);
+    }
+
+    #[TestWith(['/open/events'])]
+    #[TestWith(['/open/framework'])]
+    #[TestWith(['/open/without-laravel'])]
+    public function test_an_answer_that_stays_open_began_when_the_caller_got_the_first_of_it(string $path): void
+    {
+        $traceId = bin2hex(random_bytes(16));
+        $request = self::request($path, $traceId);
+        $startedAt = hrtime(true);
+        $cameAt = null;
+        $request->addPassThroughCallbacks(static function () use (&$cameAt, $startedAt): void {
+            $cameAt ??= (hrtime(true) - $startedAt) / 1e6;
+        });
+        (new Client)->sendRequest(self::connection(), $request);
+        $endedAt = (hrtime(true) - $startedAt) / 1e6;
+        $root = self::receiver()->trace($traceId)->root();
+
+        self::assertNotNull($cameAt);
+        self::assertEqualsWithDelta($cameAt, $root->attribute('fw.answered_ms'), 150);
+        self::assertEqualsWithDelta($endedAt, $root->duration, 150);
+        self::assertGreaterThan($cameAt + 150, $root->duration);
     }
 
     public function test_no_process_dies_when_many_requests_end_at_the_same_time(): void

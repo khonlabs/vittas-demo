@@ -5,6 +5,7 @@ import io.github.khonlabs.vittas.internal.clean.Secrets;
 import io.opentelemetry.api.logs.Severity;
 import io.opentelemetry.sdk.logs.data.LogRecordData;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -19,7 +20,20 @@ final class PackedLine {
           "^(?:org\\.(?:springframework|apache|eclipse|hibernate|postgresql|quartz)|com\\.zaxxer"
               + "|io\\.(?:lettuce|netty|undertow)|graphql|notprivacysafe)\\.");
 
-  private PackedLine() {}
+  /** For everything together that the app logged next to one message, as in every SDK. */
+  private static final int MAX_VALUES_LENGTH = 16_384;
+
+  /**
+   * What a value counts besides its name and text, because a list of numbers can be long as well.
+   */
+  private static final int VALUE_LENGTH = 8;
+
+  private final boolean isMessage;
+  private int left = MAX_VALUES_LENGTH;
+
+  private PackedLine(boolean isMessage) {
+    this.isMessage = isMessage;
+  }
 
   static void write(Protobuf out, LogRecordData line) {
     boolean isMessage =
@@ -34,20 +48,30 @@ final class PackedLine {
       String text = clean(line.getBodyValue().asString(), isMessage, Message.MAX_LENGTH);
       out.message(5, () -> Otlp.value(out, text));
     }
+    PackedLine values = new PackedLine(isMessage);
     line.getAttributes()
-        .forEach((key, value) ->
-            Otlp.attribute(
-                out,
-                6,
-                key.getKey(),
-                // Those of an exception are clean, and a stack has more lines than a message
-                clean(key.getKey(), value, isMessage && !key.getKey().startsWith("exception."))));
+        .forEach((key, value) -> {
+          String name = key.getKey();
+          // What the SDK says about an exception is clean, and a stack has more lines than a
+          // message
+          Object cleaned =
+              name.startsWith("exception.")
+                  ? clean(String.valueOf(value), false, Pipeline.MAX_VALUE_LENGTH)
+                  : values.take(name, value);
+          if (cleaned != null) {
+            Otlp.attribute(out, 6, name, cleaned);
+          }
+        });
     Otlp.ids(out, 9, 10, line.getSpanContext());
     out.fixed(11, line.getObservedTimestampEpochNanos());
   }
 
-  /** Numbers and booleans are never secrets. */
-  private static Object clean(String name, Object value, boolean isMessage) {
+  /** Gives nothing when the values before this one were long enough. Numbers are never secrets. */
+  private Object take(String name, Object value) {
+    left -= name.length() + VALUE_LENGTH;
+    if (left <= 0) {
+      return null;
+    }
     if (value instanceof Number || value instanceof Boolean) {
       return value;
     }
@@ -55,9 +79,11 @@ final class PackedLine {
       return Secrets.HIDDEN;
     }
     if (value instanceof List<?> all) {
-      return all.stream().map(one -> clean("", one, isMessage)).toList();
+      return all.stream().map(one -> take("", one)).filter(Objects::nonNull).toList();
     }
-    return clean(String.valueOf(value), isMessage, Pipeline.MAX_VALUE_LENGTH);
+    String text = clean(String.valueOf(value), isMessage, left);
+    left -= text.length();
+    return text;
   }
 
   /** A line about a failure often repeats the exception, with the values that a database has. */

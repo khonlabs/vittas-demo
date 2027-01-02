@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { functionAround } from '../src/function-around'
+import { functionAround, nameBeforeBuild } from '../src/function-around'
 
 /** The name for the line that says `throw` */
 const around = (source: string) => {
@@ -88,4 +88,21 @@ throw new Error()`),
   test('is on the same line when it is short', () => {
     expect(around(`export const fail = () => { throw new Error() }`)).toBe('fail')
   })
+})
+
+test('a name from a build is looked up in a very large file before the app notices', () => {
+  const statement = [
+    'function create(kind, flags, parent) {',
+    '  const node = factory.create(kind, (flags | 4) >>> 0)',
+    '  if (isMissing(node)) return parent.find((each) => each.kind === kind)',
+    '}',
+  ]
+  const source = Array.from({ length: 100_000 }, (_, index) => statement[index % statement.length]!)
+  const times = Array.from({ length: 8 }, () => {
+    const start = performance.now()
+    expect(nameBeforeBuild('aB', source, 50_001)).toBe('create')
+    return performance.now() - start
+  })
+  // The others share the machine with something else
+  expect(Math.min(...times)).toBeLessThan(15)
 })

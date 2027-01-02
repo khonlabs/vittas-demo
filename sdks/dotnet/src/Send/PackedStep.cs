@@ -22,7 +22,13 @@ internal sealed class PackedStep(Step step, string framework) : IItem
         var weight = Frame + (step.Exception?.Stack.Length ?? 0) + (step.Problem?.Message.Length ?? 0);
         foreach (var (_, value) in step.Attributes)
         {
-            weight += value is string text ? text.Length : 8;
+            weight += value switch
+            {
+                string text => text.Length,
+                string[] texts => texts.Sum(text => 8 + text.Length),
+                Array all => 8 * all.Length,
+                _ => 8,
+            };
         }
         return weight;
     }
